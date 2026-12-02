@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState } from "react";
+import { definePluginApp, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import { settle, type Action, type Kitten } from "./game.ts";
+import type { rpcContract } from "./server.ts";
+import { walk } from "./walker.ts";
+import "./walker.css";
+
+const button = "rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
+const overlayKey = "kitten-tamagotchi:overlay";
+
+function useOverlayVisibility() {
+  const [visible, setVisible] = useState(() => localStorage.getItem(overlayKey) !== "hidden");
+  useEffect(() => {
+    const sync = () => setVisible(localStorage.getItem(overlayKey) !== "hidden");
+    window.addEventListener(overlayKey, sync);
+    window.addEventListener("storage", sync);
+    return () => { window.removeEventListener(overlayKey, sync); window.removeEventListener("storage", sync); };
+  }, []);
+  function show(next: boolean) {
+    localStorage.setItem(overlayKey, next ? "visible" : "hidden");
+    window.dispatchEvent(new Event(overlayKey));
+  }
+  return { visible, show };
+}
+
+function Portrait({ sleeping, happy }: { sleeping: boolean; happy: boolean }) {
+  return <svg viewBox="0 0 300 210" role="img" aria-label={sleeping ? "Котёнок спит" : "Рыжий котёнок"} className="mx-auto block w-full max-w-[300px]">
+    <ellipse cx="150" cy="183" rx="99" ry="13" fill="#805537" opacity=".15" />
+    <path d="M181 164c31 14 61-6 55-30" fill="none" stroke="#bd6a42" strokeWidth="16" strokeLinecap="round" />
+    <ellipse cx="150" cy="151" rx="66" ry="37" fill="#e9965d" />
+    <path d="M89 111 91 33q1-12 11-5l37 28m72 55-2-78q-1-12-11-5l-37 28" fill="#e9965d" />
+    <path d="m99 70 3-27 24 19m75 8-3-27-24 19" fill="#f7b7a4" />
+    <ellipse cx="150" cy="103" rx="65" ry="54" fill="#efa36a" />
+    <path d="m140 53 5 18m10-20-2 17m-50 13 13 6m81-6-13 6" fill="none" stroke="#c77348" strokeWidth="5" strokeLinecap="round" />
+    <ellipse cx="150" cy="121" rx="28" ry="20" fill="#ffdbc0" />
+    <ellipse cx="111" cy="117" rx="9" ry="4" fill="#e58b82" />
+    <ellipse cx="189" cy="117" rx="9" ry="4" fill="#e58b82" />
+    {sleeping || happy ? <path d={sleeping ? "M114 100q6 8 13 0m46 0q7 8 13 0" : "M114 104q6-10 13 0m46 0q7-10 13 0"} fill="none" stroke="#593627" strokeWidth="3" strokeLinecap="round" /> : <>
+      <ellipse cx="121" cy="101" rx="4.5" ry="6" fill="#593627" /><ellipse cx="179" cy="101" rx="4.5" ry="6" fill="#593627" />
+    </>}
+    <path d="M145 113q5-3 10 0l-5 5Z" fill="#ae6b67" />
+    <path d="M150 117v3q-5 8-11 3m11-3q5 8 11 3" fill="none" stroke="#593627" strokeWidth="2" strokeLinecap="round" />
+    <path d="m94 115-19-4m19 11-20 1m132-8 19-4m-19 11 20 1" fill="none" stroke="#996b56" strokeWidth="2" strokeLinecap="round" />
+    <ellipse cx="121" cy="177" rx="23" ry="11" fill="#ffbc85" /><ellipse cx="178" cy="177" rx="23" ry="11" fill="#ffbc85" />
+    {sleeping && <text x="216" y="52" fill="#805537" fontSize="20" fontWeight="600">z Z</text>}
+  </svg>;
+}
+
+function KittenPage() {
+  const rpc = useRpc<typeof rpcContract>();
+  const overlay = useOverlayVisibility();
+  const [kitten, setKitten] = useState<Kitten>();
+  const [now, setNow] = useState(Date.now);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [draftName, setDraftName] = useState<string>();
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    rpc.call("get").then((value) => {
+      if (active) { setKitten(value); setNow(Date.now()); setError(""); }
+    }, (cause) => { if (active) setError(String(cause)); });
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => { active = false; clearInterval(timer); };
+  }, [rpc, reload]);
+
+  async function care(action: Action) {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    try {
+      setKitten(await rpc.call("care", action));
+      setNow(Date.now());
+      if (action.kind === "rename") setDraftName(undefined);
+    } catch (cause) { setError(String(cause)); } finally { setPending(false); }
+  }
+
+  const current = kitten ? settle(kitten, now) : undefined;
+  const status = current?.sleeping ? "Спит и набирается сил" : !current ? "" : current.fullness < 35 ? "Проголодался" : current.energy < 25 ? "Хочет спать" : current.mood < 40 ? "Хочет внимания" : "Доволен жизнью";
+
+  return <div className="h-full overflow-auto px-4 py-8">
+    <main className="mx-auto w-full max-w-lg">
+      {!current ? <div role="status" className="space-y-2">
+        <p>{error || "Котёнок просыпается…"}</p>
+        {error && <button className={button} onClick={() => { setError(""); setReload((count) => count + 1); }}>Попробовать снова</button>}
+      </div> : <div className="space-y-4 overflow-hidden rounded-2xl border border-border bg-card p-4 sm:p-6">
+        <div className="rounded-xl bg-[#fae3cb] p-3">
+          <Portrait sleeping={current.sleeping} happy={current.mood >= 85} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0"><h2 className="break-words text-2xl font-semibold">{current.name}</h2><p aria-live="polite" className="text-sm text-muted-foreground">{status}</p></div>
+          {draftName === undefined && <button className={button} onClick={() => setDraftName(current.name)}>Переименовать</button>}
+        </div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={overlay.visible} onChange={(event) => overlay.show(event.target.checked)} /> Показывать поверх BB</label>
+        {draftName !== undefined && <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void care({ kind: "rename", name: draftName }); }}>
+          <input aria-label="Имя котёнка" autoFocus className="min-w-24 flex-1 rounded-lg border border-border bg-background px-2" required maxLength={24} value={draftName} onChange={(event) => setDraftName(event.target.value)} />
+          <button className={button} disabled={pending || !draftName.trim()}>Сохранить</button>
+          <button type="button" className={button} disabled={pending} onClick={() => setDraftName(undefined)}>Отмена</button>
+        </form>}
+        <div className="space-y-2">
+          {([["Сытость", current.fullness, "accent-[#d07d4f]"], ["Настроение", current.mood, "accent-[#ca698d]"], ["Энергия", current.energy, "accent-[#6c82d2]"]] as const).map(([label, amount, color]) => <label key={label} className="block text-sm">
+            <span className="flex justify-between"><span>{label}</span><span className="tabular-nums text-muted-foreground">{Math.round(amount)}%</span></span>
+            <progress className={`block h-2 w-full ${color}`} value={amount} max={100} />
+          </label>)}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button className={button} disabled={pending || current.sleeping} onClick={() => void care({ kind: "feed" })}>Покормить</button>
+          <button className={button} disabled={pending || current.sleeping || current.energy < 15} onClick={() => void care({ kind: "play" })}>Поиграть</button>
+          <button className={button} disabled={pending || current.sleeping} onClick={() => void care({ kind: "pet" })}>Погладить</button>
+          <button className={button} disabled={pending} onClick={() => void care({ kind: current.sleeping ? "wake" : "sleep" })}>{current.sleeping ? "Разбудить" : "Уложить спать"}</button>
+        </div>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <p className="text-xs text-muted-foreground">Показатели меняются со временем. Даже после долгого перерыва котёнок будет тебя ждать.</p>
+      </div>}
+    </main>
+  </div>;
+}
+
+function KittenOverlay() {
+  const { visible } = useOverlayVisibility();
+  const rpc = useRpc<typeof rpcContract>();
+  const [kitten, setKitten] = useState<Kitten>();
+  const [revision, setRevision] = useState(0);
+  const walker = useRef<HTMLDivElement>(null);
+  const awake = visible && kitten?.sleeping === false;
+  useRealtime("kitten-changed", () => setRevision((value) => value + 1));
+
+  useEffect(() => {
+    if (awake && walker.current) return walk(walker.current);
+  }, [awake]);
+
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    void rpc.call("get").then((value) => { if (active) setKitten(value); }, () => { if (active) setKitten(undefined); });
+    return () => { active = false; };
+  }, [visible, revision, rpc]);
+
+  if (!visible || !kitten) return null;
+  if (kitten.sleeping) return <div aria-hidden="true" className="kitten-nap"><Portrait sleeping happy={false} /></div>;
+
+  return <div ref={walker} aria-hidden="true" className="kitten-walk">
+    <svg className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none">
+      <path className="kitten-tail" d="M25 35C8 36 7 22 13 14" stroke="#b45b35" strokeWidth="6" strokeLinecap="round" />
+      <path className="kitten-leg kitten-leg-alt" d="M35 42 39 53 46 53M63 42 67 53 74 53" stroke="#bc6c43" strokeWidth="5" strokeLinecap="round" />
+      <ellipse cx="47" cy="35" rx="25" ry="13" fill="#e9965d" stroke="#884a32" strokeWidth="1.5" />
+      <path className="kitten-leg" d="M30 43 34 54 41 54M57 43 61 54 68 54" stroke="#d78857" strokeWidth="5" strokeLinecap="round" />
+      <path d="M60 29V11l12 9 10-6 2 14q7 6 3 12c-4 9-27 8-32-1q-3-6 5-10Z" fill="#f2a66f" stroke="#884a32" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="m63 22 1-7 6 6m8 2 4-6v8" fill="#f8bbad" />
+      <path d="m61 32 5 1m-28-9 4 7m3-8 5 8" stroke="#bd6a42" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M75 36v1m9 2h3" stroke="#593627" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="m82 41 3 1m-4 1 4 2" stroke="#996b56" strokeWidth="1" strokeLinecap="round" />
+    </svg>
+  </div>;
+}
+
+function CodeFinding({ attributes, openWorkspaceFile }: {
+  attributes: Readonly<Record<string, string>>;
+  openWorkspaceFile: ((path: string) => boolean) | null;
+}) {
+  const [dismissed, setDismissed] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
+  const { file, line, title, detail, fix } = attributes;
+  const safeFile = file && file.length <= 512 && !/[:\\\x00-\x1f]/.test(file) && file.split("/").every((part) => part && part !== "." && part !== "..");
+  const location = safeFile ? `${file}${/^\d{1,8}$/.test(line ?? "") ? `:${line}` : ""}` : "";
+  if (!location || !title?.trim() || !detail?.trim()) return null;
+  return <details className="kitten-finding" data-kitten-finding={dismissed ? undefined : ""}>
+    <summary className="cursor-pointer rounded border border-border px-2 py-1 text-sm">
+      <strong>{title.slice(0, 200)}</strong> <code>{location}</code>
+    </summary>
+    <div className="space-y-2 px-2 py-2 text-sm">
+      <p>{detail.slice(0, 1500)}</p>
+      {fix && <p><strong>Как исправить:</strong> {fix.slice(0, 1500)}</p>}
+      <div className="flex flex-wrap gap-2">
+        {openWorkspaceFile && <button type="button" className={button} onClick={() => setOpenFailed(!openWorkspaceFile(file))}>Открыть файл</button>}
+        <button type="button" className={button} onClick={() => setDismissed(!dismissed)}>{dismissed ? "Вернуть метку" : "Убрать метку"}</button>
+      </div>
+      {openFailed && <p role="status">BB не смог открыть файл. Путь указан в замечании.</p>}
+    </div>
+  </details>;
+}
+
+export default definePluginApp((app) => {
+  app.slots.navPanel({ id: "kitten", path: "kitten", title: "Лох цветочный", icon: "Heart", component: KittenPage });
+  app.slots.experimental_appOverlay({ id: "kitten-overlay", component: KittenOverlay });
+  app.slots.messageDirective({ id: "kitten-smell", component: CodeFinding });
+});

@@ -1,0 +1,50 @@
+.kitten-walk,
+.kitten-nap {
+  position: fixed;
+  pointer-events: none;
+  z-index: 40;
+  width: 76px;
+  filter: drop-shadow(0 1px 2px #fff9) drop-shadow(0 2px 3px #20130e66);
+}
+
+.kitten-nap,
+.kitten-walk {
+  right: 16px;
+  bottom: 80px;
+}
+
+.kitten-walk[data-walking] {
+  inset: 0 auto auto 0;
+  transform: translate(var(--kitten-x), var(--kitten-y));
+}
+
+.kitten-walk-sprite {
+  display: block;
+  width: 100%;
+  transform: scaleX(var(--kitten-facing, 1));
+}
+
+.kitten-leg, .kitten-tail {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+
+.kitten-walk[data-walking]:not([data-jumping]):not([data-parked]) .kitten-leg { animation: kitten-step 300ms ease-in-out infinite alternate; }
+.kitten-walk[data-walking]:not([data-jumping]):not([data-parked]) .kitten-leg-alt { animation-direction: alternate-reverse; }
+.kitten-walk[data-walking]:not([data-parked]) .kitten-tail { animation: kitten-swish 650ms ease-in-out infinite alternate; }
+
+.kitten-finding > summary {
+  position: relative;
+  padding-inline-end: 2rem;
+}
+
+.kitten-finding[data-kitten-finding][data-kitten-marked] > summary::before {
+  content: "💩";
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  animation: kitten-drop 260ms ease-in;
+}
+
+@keyframes kitten-drop { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes kitten-step { from { transform: rotate(-17deg); } to { transform: rotate(17deg); } }
+@keyframes kitten-swish { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
