@@ -1,5 +1,9 @@
+export const coats = ["ginger", "black-white"] as const;
+export type Coat = typeof coats[number];
+
 export type Kitten = {
   name: string;
+  coat: Coat;
   fullness: number;
   mood: number;
   energy: number;
@@ -7,13 +11,15 @@ export type Kitten = {
   updatedAt: number;
 };
 
-export type Action = { kind: "feed" | "play" | "pet" | "sleep" | "wake" } | { kind: "rename"; name: string };
+export type Action = { kind: "feed" | "play" | "pet" | "sleep" | "wake" }
+  | { kind: "rename"; name: string }
+  | { kind: "change-coat"; coat: Coat };
 
 const hour = 3_600_000;
 const clamp = (value: number) => Math.max(0, Math.min(100, value));
 
 export function initialKitten(now: number): Kitten {
-  return { name: "Лох цветочный", fullness: 80, mood: 75, energy: 85, sleeping: false, updatedAt: now };
+  return { name: "Лох цветочный", coat: "ginger", fullness: 80, mood: 75, energy: 85, sleeping: false, updatedAt: now };
 }
 
 export function settle(kitten: Kitten, now: number): Kitten {
@@ -29,6 +35,7 @@ export function settle(kitten: Kitten, now: number): Kitten {
 export function act(kitten: Kitten, action: Action, now: number): Kitten {
   const next = settle(kitten, now);
   if (action.kind === "rename") return { ...next, name: action.name };
+  if (action.kind === "change-coat") return { ...next, coat: action.coat };
   if (action.kind === "sleep") return { ...next, sleeping: true };
   if (action.kind === "wake") return { ...next, sleeping: false };
   if (next.sleeping) throw new Error("Котёнок спит. Сначала разбуди его.");

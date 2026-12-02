@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { definePluginApp, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
-import { settle, type Action, type Kitten } from "./game.ts";
+import { coats, settle, type Action, type Coat, type Kitten } from "./game.ts";
 import type { rpcContract } from "./server.ts";
 import { walk } from "./walker.ts";
 import "./walker.css";
 
 const button = "rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
 const overlayKey = "kitten-tamagotchi:overlay";
+const coatLabels: Record<Coat, string> = { ginger: "Рыжий", "black-white": "Чёрно-белый" };
 
 function useOverlayVisibility() {
   const [visible, setVisible] = useState(() => localStorage.getItem(overlayKey) !== "hidden");
@@ -23,25 +24,26 @@ function useOverlayVisibility() {
   return { visible, show };
 }
 
-function Portrait({ sleeping, happy }: { sleeping: boolean; happy: boolean }) {
-  return <svg viewBox="0 0 300 210" role="img" aria-label={sleeping ? "Котёнок спит" : "Рыжий котёнок"} className="mx-auto block w-full max-w-[300px]">
+function Portrait({ sleeping, happy, coat }: { sleeping: boolean; happy: boolean; coat: Coat }) {
+  return <svg data-kitten-coat={coat} viewBox="0 0 300 210" role="img" aria-label={`${coatLabels[coat]} котёнок${sleeping ? " спит" : ""}`} className="mx-auto block w-full max-w-[300px]">
     <ellipse cx="150" cy="183" rx="99" ry="13" fill="#805537" opacity=".15" />
-    <path d="M181 164c31 14 61-6 55-30" fill="none" stroke="#bd6a42" strokeWidth="16" strokeLinecap="round" />
-    <ellipse cx="150" cy="151" rx="66" ry="37" fill="#e9965d" />
-    <path d="M89 111 91 33q1-12 11-5l37 28m72 55-2-78q-1-12-11-5l-37 28" fill="#e9965d" />
+    <path d="M181 164c31 14 61-6 55-30" fill="none" stroke="var(--kitten-tail-color, #bd6a42)" strokeWidth="16" strokeLinecap="round" />
+    <ellipse cx="150" cy="151" rx="66" ry="37" fill="var(--kitten-fur, #e9965d)" />
+    {coat === "black-white" && <ellipse cx="150" cy="150" rx="26" ry="31" fill="#f7f6f1" />}
+    <path d="M89 111 91 33q1-12 11-5l37 28m72 55-2-78q-1-12-11-5l-37 28" fill="var(--kitten-fur, #e9965d)" />
     <path d="m99 70 3-27 24 19m75 8-3-27-24 19" fill="#f7b7a4" />
-    <ellipse cx="150" cy="103" rx="65" ry="54" fill="#efa36a" />
-    <path d="m140 53 5 18m10-20-2 17m-50 13 13 6m81-6-13 6" fill="none" stroke="#c77348" strokeWidth="5" strokeLinecap="round" />
-    <ellipse cx="150" cy="121" rx="28" ry="20" fill="#ffdbc0" />
+    <ellipse cx="150" cy="103" rx="65" ry="54" fill="var(--kitten-face, #efa36a)" />
+    {coat === "black-white" ? <path d="M145 70q5 12 13 43l-23 4Z" fill="#f7f6f1" /> : <path d="m140 53 5 18m10-20-2 17m-50 13 13 6m81-6-13 6" fill="none" stroke="#c77348" strokeWidth="5" strokeLinecap="round" />}
+    <ellipse cx="150" cy="121" rx="28" ry="20" fill="var(--kitten-light, #ffdbc0)" />
     <ellipse cx="111" cy="117" rx="9" ry="4" fill="#e58b82" />
     <ellipse cx="189" cy="117" rx="9" ry="4" fill="#e58b82" />
-    {sleeping || happy ? <path d={sleeping ? "M114 100q6 8 13 0m46 0q7 8 13 0" : "M114 104q6-10 13 0m46 0q7-10 13 0"} fill="none" stroke="#593627" strokeWidth="3" strokeLinecap="round" /> : <>
-      <ellipse cx="121" cy="101" rx="4.5" ry="6" fill="#593627" /><ellipse cx="179" cy="101" rx="4.5" ry="6" fill="#593627" />
+    {sleeping || happy ? <path d={sleeping ? "M114 100q6 8 13 0m46 0q7 8 13 0" : "M114 104q6-10 13 0m46 0q7-10 13 0"} fill="none" stroke="var(--kitten-eyes, #593627)" strokeWidth="3" strokeLinecap="round" /> : <>
+      <ellipse cx="121" cy="101" rx="4.5" ry="6" fill="var(--kitten-eyes, #593627)" /><ellipse cx="179" cy="101" rx="4.5" ry="6" fill="var(--kitten-eyes, #593627)" />
     </>}
     <path d="M145 113q5-3 10 0l-5 5Z" fill="#ae6b67" />
     <path d="M150 117v3q-5 8-11 3m11-3q5 8 11 3" fill="none" stroke="#593627" strokeWidth="2" strokeLinecap="round" />
     <path d="m94 115-19-4m19 11-20 1m132-8 19-4m-19 11 20 1" fill="none" stroke="#996b56" strokeWidth="2" strokeLinecap="round" />
-    <ellipse cx="121" cy="177" rx="23" ry="11" fill="#ffbc85" /><ellipse cx="178" cy="177" rx="23" ry="11" fill="#ffbc85" />
+    <ellipse cx="121" cy="177" rx="23" ry="11" fill="var(--kitten-light, #ffbc85)" /><ellipse cx="178" cy="177" rx="23" ry="11" fill="var(--kitten-light, #ffbc85)" />
     {sleeping && <text x="216" y="52" fill="#805537" fontSize="20" fontWeight="600">z Z</text>}
   </svg>;
 }
@@ -86,8 +88,14 @@ function KittenPage() {
         {error && <button className={button} onClick={() => { setError(""); setReload((count) => count + 1); }}>Попробовать снова</button>}
       </div> : <div className="space-y-4 overflow-hidden rounded-2xl border border-border bg-card p-4 sm:p-6">
         <div className="rounded-xl bg-[#fae3cb] p-3">
-          <Portrait sleeping={current.sleeping} happy={current.mood >= 85} />
+          <Portrait sleeping={current.sleeping} happy={current.mood >= 85} coat={current.coat} />
         </div>
+        <fieldset className="space-y-1" disabled={pending}>
+          <legend className="text-sm">Окрас</legend>
+          <div className="flex flex-wrap gap-2">{coats.map((coat) => <button key={coat} type="button"
+            className={`${button} aria-pressed:border-primary`} aria-pressed={current.coat === coat} disabled={current.coat === coat}
+            onClick={() => void care({ kind: "change-coat", coat })}>{coatLabels[coat]}</button>)}</div>
+        </fieldset>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0"><h2 className="break-words text-2xl font-semibold">{current.name}</h2><p aria-live="polite" className="text-sm text-muted-foreground">{status}</p></div>
           {draftName === undefined && <button className={button} onClick={() => setDraftName(current.name)}>Переименовать</button>}
@@ -138,18 +146,18 @@ function KittenOverlay() {
   }, [visible, revision, rpc]);
 
   if (!visible || !kitten) return null;
-  if (kitten.sleeping) return <div aria-hidden="true" className="kitten-nap"><Portrait sleeping happy={false} /></div>;
+  if (kitten.sleeping) return <div aria-hidden="true" className="kitten-nap"><Portrait sleeping happy={false} coat={kitten.coat} /></div>;
 
   return <div ref={walker} aria-hidden="true" className="kitten-walk">
-    <svg className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none">
-      <path className="kitten-tail" d="M25 35C8 36 7 22 13 14" stroke="#b45b35" strokeWidth="6" strokeLinecap="round" />
-      <path className="kitten-leg kitten-leg-alt" d="M35 42 39 53 46 53M63 42 67 53 74 53" stroke="#bc6c43" strokeWidth="5" strokeLinecap="round" />
-      <ellipse cx="47" cy="35" rx="25" ry="13" fill="#e9965d" stroke="#884a32" strokeWidth="1.5" />
-      <path className="kitten-leg" d="M30 43 34 54 41 54M57 43 61 54 68 54" stroke="#d78857" strokeWidth="5" strokeLinecap="round" />
-      <path d="M60 29V11l12 9 10-6 2 14q7 6 3 12c-4 9-27 8-32-1q-3-6 5-10Z" fill="#f2a66f" stroke="#884a32" strokeWidth="1.5" strokeLinejoin="round" />
+    <svg data-kitten-coat={kitten.coat} className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none">
+      <path className="kitten-tail" d="M25 35C8 36 7 22 13 14" stroke="var(--kitten-tail-color, #b45b35)" strokeWidth="6" strokeLinecap="round" />
+      <path className="kitten-leg kitten-leg-alt" d="M35 42 39 53 46 53M63 42 67 53 74 53" stroke="var(--kitten-light, #bc6c43)" strokeWidth="5" strokeLinecap="round" />
+      <ellipse cx="47" cy="35" rx="25" ry="13" fill="var(--kitten-fur, #e9965d)" stroke="var(--kitten-outline, #884a32)" strokeWidth="1.5" />
+      <path className="kitten-leg" d="M30 43 34 54 41 54M57 43 61 54 68 54" stroke="var(--kitten-light, #d78857)" strokeWidth="5" strokeLinecap="round" />
+      <path d="M60 29V11l12 9 10-6 2 14q7 6 3 12c-4 9-27 8-32-1q-3-6 5-10Z" fill="var(--kitten-face, #f2a66f)" stroke="var(--kitten-outline, #884a32)" strokeWidth="1.5" strokeLinejoin="round" />
       <path d="m63 22 1-7 6 6m8 2 4-6v8" fill="#f8bbad" />
-      <path d="m61 32 5 1m-28-9 4 7m3-8 5 8" stroke="#bd6a42" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M75 36v1m9 2h3" stroke="#593627" strokeWidth="2.5" strokeLinecap="round" />
+      {kitten.coat === "black-white" ? <path d="M68 41q9 0 14-7l4 4q-3 9-18 7Z" fill="#f7f6f1" /> : <path d="m61 32 5 1m-28-9 4 7m3-8 5 8" stroke="#bd6a42" strokeWidth="2.5" strokeLinecap="round" />}
+      <path d="M75 36v1m9 2h3" stroke="var(--kitten-eyes, #593627)" strokeWidth="2.5" strokeLinecap="round" />
       <path d="m82 41 3 1m-4 1 4 2" stroke="#996b56" strokeWidth="1" strokeLinecap="round" />
     </svg>
   </div>;

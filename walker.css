@@ -48,3 +48,11 @@
 @keyframes kitten-drop { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes kitten-step { from { transform: rotate(-17deg); } to { transform: rotate(17deg); } }
 @keyframes kitten-swish { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
+[data-kitten-coat="black-white"] {
+  --kitten-fur: #252529;
+  --kitten-face: #303037;
+  --kitten-tail-color: #222226;
+  --kitten-outline: #17171b;
+  --kitten-light: #f7f6f1;
+  --kitten-eyes: #eee3a1;
+}

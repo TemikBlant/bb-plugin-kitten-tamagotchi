@@ -4,6 +4,13 @@ import { act, initialKitten, settle } from "./game.ts";
 
 const hour = 3_600_000;
 
+test("switching coats preserves the kitten's name, progress and sleep", () => {
+  const ginger = { ...initialKitten(0), name: "Мила", fullness: 27, mood: 45, energy: 16, sleeping: true };
+  const blackWhite = act(ginger, { kind: "change-coat", coat: "black-white" }, 0);
+  assert.deepEqual(blackWhite, { ...ginger, coat: "black-white" });
+  assert.deepEqual(act(blackWhite, { kind: "change-coat", coat: "ginger" }, 0), ginger);
+});
+
 test("while awake, stats decay without falling below zero", () => {
   const start = initialKitten(0);
   assert.equal(settle(start, hour).fullness, 73);
