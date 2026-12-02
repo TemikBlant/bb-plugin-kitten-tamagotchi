@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { laneFromBounds, nearestFinding, nextLanding, stepToward } from "./walker.ts";
+import { crossingPose, laneFromBounds, nearestFinding, nextLanding, nextPanel, stepToward } from "./walker.ts";
 
 const viewport = { left: 100, top: 60, right: 620, bottom: 480 };
 
@@ -26,6 +26,16 @@ test("the kitten targets the closest active finding in its pane", () => {
   assert.equal(nearestFinding([source, { ...near, pane: {} }, far], 150, 200, source), far);
 });
 
+test("the kitten stays at its finding until dismissal or a pane change", () => {
+  const pane = {};
+  const source = { left: 100, right: 200, y: 180, pane };
+  const closer = { ...source, finding: {} };
+  const marked = { ...source, y: 220, finding: {} };
+  assert.equal(nearestFinding([closer, marked], 150, 180, source, marked.finding), marked);
+  assert.equal(nearestFinding([closer], 150, 180, source, marked.finding), closer);
+  assert.equal(nearestFinding([closer, { ...marked, pane: {} }], 150, 180, source, marked.finding), closer);
+});
+
 test("text that is narrow or scrolled past the visible pane is not a platform", () => {
   const text = { left: 300, top: 180, right: 500, bottom: 220 };
   assert.equal(laneFromBounds({ ...text, right: 370 }, viewport), undefined);
@@ -33,11 +43,73 @@ test("text that is narrow or scrolled past the visible pane is not a platform", 
   assert.equal(laneFromBounds({ ...text, top: 500 }, viewport), undefined);
 });
 
-test("jumps prefer a nearby lane and land at its edge, never in the gap", () => {
+test("the cat springs onto the next line, inside its edge and in its own pane", () => {
   const source = { left: 150, right: 390, y: 240 };
   const nearby = { left: 420, right: 530, y: 194 };
-  const distant = { left: 130, right: 330, y: 50 };
-  assert.deepEqual(nextLanding([source, nearby, distant], source, 390), { lane: nearby, x: 420, score: 83.5 });
-  assert.equal(nextLanding([source, distant], source, 390), undefined);
-  assert.equal(nextLanding([{ ...nearby, pane: {} }], source, 390), undefined);
+  const acrossPane = { ...nearby, left: 360, pane: {} };
+  const landing = nextLanding([source, nearby, acrossPane], source, 390);
+  assert.equal(landing.lane, nearby);
+  assert.ok(landing.x > nearby.left && landing.x <= nearby.right);
+  assert.equal(nextLanding([acrossPane], source, 390), undefined);
+});
+
+test("otters can resurface on a distant line; a lone long line gives both pets room for a trick", () => {
+  const source = { left: 100, right: 400, y: 360 };
+  const distant = { left: 415, right: 560, y: 110 };
+  assert.equal(nextLanding([source, distant], source, source.right, undefined, "otter").lane, distant);
+  for (const kind of ["cat", "otter"]) {
+    const landing = nextLanding([source], source, source.right, undefined, kind);
+    assert.equal(landing.lane, source);
+    assert.ok(landing.x > source.left && landing.x < source.right);
+  }
+  assert.equal(nextLanding([source, distant], source, source.right).lane, source);
+  const narrow = { ...source, right: 136 };
+  assert.equal(nextLanding([narrow], narrow, narrow.right, undefined, "otter"), undefined);
+});
+
+test("an otter only changes position while the sprite is underwater", () => {
+  const move = { fromX: 100, fromY: 210, x: 275, lane: { left: 210, right: 330, y: 115 } };
+  const from = { x: 100, y: 210 };
+  const to = { x: 275, y: 115 };
+  const at = (elapsed) => crossingPose("otter", { ...move, elapsed });
+  assert.deepEqual(at(0), { ...from, motion: "dive" });
+  assert.deepEqual(at(300), { ...from, motion: "submerged" });
+  assert.deepEqual(at(400), { ...to, motion: "submerged" });
+  assert.deepEqual(at(460), { ...to, motion: "emerge" });
+  assert.deepEqual(at(780), to);
+});
+
+test("a cat gathers itself, arcs above the line and lands on the chosen spot", () => {
+  const lane = { left: 190, right: 320, y: 170, ceiling: 146 };
+  const move = { fromX: 100, fromY: 170, x: 250, lane };
+  const at = (elapsed) => crossingPose("cat", { ...move, elapsed });
+  assert.deepEqual(at(120), { x: 100, y: 170, motion: "crouch" });
+  const air = at(340);
+  assert.equal(air.motion, "leap");
+  assert.ok(air.x > move.fromX && air.x < move.x);
+  assert.ok(air.y < lane.y && air.y >= lane.ceiling);
+  assert.deepEqual(at(550), { x: 250, y: 170, motion: "land" });
+  assert.deepEqual(at(900), { x: 250, y: 170 });
+});
+
+test("a trip between panels visits the unvisited sidebar before returning to a familiar one", () => {
+  const centre = { left: 380, right: 760, y: 240, pane: {} };
+  const nav = { left: 60, right: 230, y: 250, pane: {}, surface: "chrome" };
+  const tools = { left: 980, right: 1180, y: 180, pane: {}, surface: "chrome" };
+  const localHeader = { ...centre, surface: "chrome" };
+  const panes = [centre, nav, tools, localHeader];
+  const visits = new Map([[centre.pane, 50]]);
+  assert.equal(nextPanel(panes, centre, 390, visits), nav);
+  visits.set(nav.pane, 100);
+  assert.equal(nextPanel(panes, nav, 200, visits), tools);
+  visits.set(tools.pane, 150);
+  assert.equal(nextPanel(panes, tools, 1020, visits).pane, centre.pane);
+});
+
+test("a pet on the sidebar can find and keep a review target in the centre", () => {
+  const nav = { left: 60, right: 230, y: 120, pane: {}, surface: "chrome" };
+  const a = { left: 390, right: 800, y: 220, pane: {}, finding: {} };
+  const b = { ...a, y: 430, finding: {} };
+  assert.equal(nearestFinding([nav, a, b], 130, 120, nav), a);
+  assert.equal(nearestFinding([nav, a, b], 130, 120, nav, b.finding), b);
 });

@@ -1,138 +1,242 @@
-export type Bounds = { left: number; top: number; right: number; bottom: number };
-export type Lane = { left: number; right: number; y: number; pane?: Element; finding?: Element };
+import { layoutChanged, visibleLanes, type Lane } from "./surfaces.ts";
+export { laneFromBounds, type Lane, type Bounds } from "./surfaces.ts";
 
 export function stepToward(x: number, target: number, maxStep: number) {
   return Math.abs(target - x) <= maxStep ? target : x + Math.sign(target - x) * maxStep;
 }
 
-export function laneFromBounds(block: Bounds, viewport: Bounds): Lane | undefined {
-  const left = Math.max(block.left, viewport.left) + 38;
-  const right = Math.min(block.right, viewport.right) - 38;
-  if (right - left < 10 || block.top < viewport.top + 44 || block.top >= viewport.bottom) return;
-  return { left, right, y: block.top - 2 };
-}
+type WalkerKind = "cat" | "otter";
+type Landing = { lane: Lane; x: number };
+type Crossing = Landing & { fromX: number; fromY: number; elapsed: number };
+type Motion = "crouch" | "leap" | "land" | "dive" | "submerged" | "emerge";
 
-export function nextLanding(lanes: Lane[], source: Lane, x: number, previous?: Lane) {
-  return lanes.flatMap((lane) => {
+export function nextLanding(lanes: Lane[], source: Lane, x: number, previous?: Lane, kind: WalkerKind = "cat"): Landing | undefined {
+  const reach = kind === "otter" ? 340 : 170;
+  let best: Landing | undefined;
+  let bestScore = Infinity;
+  for (const lane of lanes) {
+    if (lane === source || lane.pane !== source.pane) continue;
     const height = Math.abs(lane.y - source.y);
-    const landingX = Math.max(lane.left, Math.min(lane.right, x));
-    const distance = Math.abs(landingX - x);
-    if (lane.pane !== source.pane || height < 16 || height > 170 || distance > 170) return [];
-    return [{ lane, x: landingX, score: height + distance * 1.25 + (lane === previous ? 60 : 0) }];
-  }).sort((a, b) => a.score - b.score)[0];
-}
-
-export function nearestFinding(lanes: Lane[], x: number, y: number, source?: Lane): Lane | undefined {
-  const distance = (lane: Lane) => Math.hypot((lane.left + lane.right) / 2 - x, lane.y - y);
-  return lanes.filter((lane) => lane.finding && (!source || lane.pane === source.pane))
-    .reduce<Lane | undefined>((best, lane) => !best || distance(lane) < distance(best) ? lane : best, undefined);
-}
-
-function visibleLanes(): Lane[] {
-  const viewport = { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
-  const lanes: Lane[] = [];
-  const clips = new Map<Element, Bounds>();
-  const range = document.createRange();
-  // Эти атрибуты ставит лента BB. Из текста используем только геометрию, не содержимое.
-  for (const row of Array.from(document.querySelectorAll("[data-timeline-row-id]")).slice(-100)) {
-    const rowBounds = row.getBoundingClientRect();
-    if (rowBounds.bottom <= 0 || rowBounds.top >= viewport.bottom) continue;
-    let scroll = row.parentElement;
-    while (scroll && !/(auto|scroll|overlay)/.test(getComputedStyle(scroll).overflowY)) scroll = scroll.parentElement;
-    let clip = scroll ? clips.get(scroll) : viewport;
-    if (scroll && !clip) {
-      const bounds = scroll.getBoundingClientRect();
-      clip = { left: Math.max(viewport.left, bounds.left), right: Math.min(viewport.right, bounds.right),
-        top: Math.max(viewport.top, bounds.top), bottom: Math.min(viewport.bottom, bounds.bottom) };
-      clips.set(scroll, clip);
-    }
-    if (!clip || rowBounds.bottom <= clip.top || rowBounds.top >= clip.bottom) continue;
-    const add = (bounds: Bounds) => {
-      const lane = laneFromBounds(bounds, clip);
-      if (lane) lanes.push({ ...lane, pane: scroll ?? undefined });
-    };
-    const before = lanes.length;
-    for (const finding of Array.from(row.querySelectorAll("[data-kitten-finding] > summary"))) {
-      const area = laneFromBounds(finding.getBoundingClientRect(), clip);
-      if (area && finding.parentElement) lanes.push({ ...area, pane: scroll ?? undefined, finding: finding.parentElement });
-    }
-    for (const block of Array.from(row.querySelectorAll("[data-markdown-preview] :is(p, h1, h2, h3, h4, li, pre, blockquote, table)")).slice(0, 100)) {
-      const bounds = block.getBoundingClientRect();
-      if (bounds.top < clip.top + 44 || bounds.top >= clip.bottom) continue;
-      if (block.matches("pre, blockquote, table")) {
-        add(bounds);
-      } else if (!block.closest("pre, blockquote, table") && !(block.matches("li") && block.querySelector(":scope > p"))) {
-        range.selectNodeContents(block);
-        const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0);
-        if (!rects.length) continue;
-        const first = rects[0];
-        const line = rects.filter((rect) => Math.abs(rect.top - first.top) <= 5);
-        add({ left: Math.min(...line.map((rect) => rect.left)), right: Math.max(...line.map((rect) => rect.right)), top: first.top, bottom: first.bottom });
-      }
-    }
-    if (before === lanes.length) add(rowBounds);
+    const edge = Math.max(lane.left, Math.min(lane.right, x));
+    const gap = Math.abs(edge - x);
+    if ((height < 16 && gap < 32) || height > reach || gap > reach) continue;
+    const score = height + gap * 1.25 + (lane === previous ? 60 : 0);
+    if (score >= bestScore) continue;
+    bestScore = score;
+    // Целимся чуть вглубь строки, чтобы одинаково широкие строки не давали строго вертикальный прыжок.
+    best = { lane, x: stepToward(edge, (lane.left + lane.right) / 2, Math.min(48, (lane.right - lane.left) / 4)) };
   }
-  return lanes;
+  if (best) return best;
+
+  const width = source.right - source.left;
+  if (width >= 140 && lanes.includes(source)) {
+    const stride = Math.min(kind === "otter" ? 180 : 90, width / 3);
+    return { lane: source, x: stepToward(x, (source.left + source.right) / 2, stride) };
+  }
 }
 
-export function walk(wrapper: HTMLDivElement): () => void {
+export function crossingPose(kind: WalkerKind, move: Crossing): { x: number; y: number; motion?: Motion } {
+  const elapsed = move.elapsed;
+  const from = { x: move.fromX, y: move.fromY };
+  const to = { x: move.x, y: move.lane.y };
+  if (kind === "otter") {
+    if (elapsed < 280) return { ...from, motion: "dive" };
+    // Меняем место, когда под строкой уже скрылись и нос, и хвост.
+    if (elapsed < 460) return { ...(elapsed < 370 ? from : to), motion: "submerged" };
+    if (elapsed < 780) return { ...to, motion: "emerge" };
+    return to;
+  }
+
+  if (elapsed < 140) return { ...from, motion: "crouch" };
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  const flight = Math.min(1000, 300 + distance * 0.65);
+  const progress = (elapsed - 140) / flight;
+  if (progress < 1) {
+    const headroom = Math.min(from.y, to.y) - (move.lane.ceiling ?? 0);
+    const lift = Math.max(0, Math.min(headroom, 52, 18 + distance * 0.14));
+    return {
+      x: from.x + (to.x - from.x) * progress,
+      y: from.y + (to.y - from.y) * progress - lift * 4 * progress * (1 - progress),
+      motion: "leap",
+    };
+  }
+  if (elapsed < 140 + flight + 150) return { ...to, motion: "land" };
+  return to;
+}
+
+export function nearestFinding(lanes: Lane[], x: number, y: number, source?: Lane, current?: Element): Lane | undefined {
+  const findings = lanes.filter((lane) => lane.finding);
+  const local = source && !source.surface ? findings.filter((lane) => lane.pane === source.pane) : [];
+  const candidates = local.length ? local : findings;
+  const existing = current && candidates.find((lane) => lane.finding === current);
+  if (existing) return existing;
+  const distance = (lane: Lane) => Math.hypot((lane.left + lane.right) / 2 - x, lane.y - y);
+  return candidates.reduce<Lane | undefined>((best, lane) => !best || distance(lane) < distance(best) ? lane : best, undefined);
+}
+
+// Для дальнего перехода выбираем сначала панель, в которой питомец дольше не был.
+export function nextPanel(lanes: Lane[], source: Lane, x: number, visits: ReadonlyMap<Lane["pane"], number>) {
+  let best: Lane | undefined;
+  let oldest = Infinity;
+  let shortest = Infinity;
+  for (const candidate of lanes) {
+    if (candidate.pane === source.pane || !(candidate.surface || source.surface) || candidate.finding) continue;
+    const edge = Math.max(candidate.left, Math.min(candidate.right, x));
+    const distance = Math.hypot(edge - x, candidate.y - source.y);
+    if (distance < 18) continue;
+    const lastVisit = visits.get(candidate.pane) ?? -Infinity;
+    if (lastVisit < oldest || (lastVisit === oldest && distance < shortest)) {
+      best = candidate;
+      oldest = lastVisit;
+      shortest = distance;
+    }
+  }
+  return best;
+}
+
+const rests = [
+  { pose: "sit", duration: 2300 },
+  { pose: "hang", duration: 1800 },
+  { pose: "doze", duration: 4400 },
+] as const;
+type RestPose = typeof rests[number]["pose"];
+
+export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false): () => void {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let lanes: Lane[] = [];
   let lane: Lane | undefined;
   let previous: Lane | undefined;
-  let x = 0;
-  let y = 0;
+  // При смене внешности или явном сне новый спрайт остаётся на прежней полке.
+  let x = parseFloat(wrapper.style.getPropertyValue("--kitten-x")) + 38 || innerWidth / 2;
+  let y = parseFloat(wrapper.style.getPropertyValue("--kitten-y")) + 43 || innerHeight * 0.6;
   let direction = 1;
-  let jump: { lane: Lane; x: number; fromX: number; fromY: number; start: number } | undefined;
+  let crossing: Crossing | undefined;
+  let nextTrickAt = 0;
   let frame = 0;
   let lastFrame = 0;
   let measureAt = 0;
+  let dirty = true;
+  let observed = new Set<Element>();
+  const sizes = new ResizeObserver(refresh);
   let destination: Lane | undefined;
   let parked = false;
+  let panelTarget: Lane | undefined;
+  let nextPanelAt = 0;
+  const visits = new Map<Lane["pane"], number>();
+  let rest: RestPose | undefined;
+  let restTimer: number | undefined;
+  let restIndex = 0;
+  let nextRestAt = 0;
+
+  function endRest() {
+    window.clearTimeout(restTimer);
+    restTimer = undefined;
+    rest = undefined;
+    delete wrapper.dataset.rest;
+  }
 
   function reposition() {
-    const next = visibleLanes();
-    const same = (value: Lane) => next.find((item) => item.pane === value.pane && (value.finding
-      ? item.finding === value.finding
-      : !item.finding && Math.abs(item.y - value.y) < 3 && Math.abs(item.left - value.left) < 4 && Math.abs(item.right - value.right) < 4));
+    const elements = new Set<Element>();
+    const next = sleeping && reduced.matches ? [] : visibleLanes(reduced.matches, elements);
+    for (const element of observed) if (!elements.has(element)) sizes.unobserve(element);
+    for (const element of elements) if (!observed.has(element)) sizes.observe(element);
+    observed = elements;
+
+    const same = (value: Lane) => next.find((item) => item.pane === value.pane && item.block === value.block);
     const active = lane && same(lane);
     previous = previous && same(previous);
+    panelTarget = panelTarget && same(panelTarget);
     lanes = next;
-    destination = (destination?.finding && next.find((item) => item.finding === destination?.finding))
-      || nearestFinding(next, x || innerWidth / 2, y || innerHeight * 0.6, active);
-    if (active && (!jump || same(jump.lane))) {
+    const openPanes = new Set(next.map((item) => item.pane));
+    for (const pane of visits.keys()) if (!openPanes.has(pane)) visits.delete(pane);
+    destination = sleeping ? undefined : nearestFinding(next, x, y, active, destination?.finding);
+    if (destination) panelTarget = undefined;
+    if (rest && (!active || destination || (rest === "hang" && active.y + 48 > (active.floor ?? innerHeight)))) endRest();
+    if (active) {
+      const landing = crossing && same(crossing.lane);
+      if (crossing && landing && landing.y === crossing.lane.y && active.y === lane?.y &&
+          crossing.fromX >= active.left && crossing.fromX <= active.right && crossing.x >= landing.left && crossing.x <= landing.right &&
+          (!crossing.lane.finding || crossing.lane.finding === destination?.finding)) {
+        crossing.lane = landing;
+      } else {
+        crossing = undefined;
+        x = Math.max(active.left, Math.min(active.right, x));
+        y = active.y;
+      }
       lane = active;
-      if (jump) jump.lane = same(jump.lane) ?? jump.lane;
       return;
     }
-    jump = undefined;
+    crossing = undefined;
     parked = false;
-    lane = next.filter((item) => !destination || item.pane === destination.pane).reduce<Lane | undefined>((best, item) => !best || Math.abs(item.y - (y || innerHeight * 0.6)) < Math.abs(best.y - (y || innerHeight * 0.6)) ? item : best, undefined);
+    const distance = (item: Lane) => Math.hypot(item.y - y, Math.max(item.left - x, x - item.right, 0));
+    lane = next.reduce<Lane | undefined>((best, item) => !best || distance(item) < distance(best) ? item : best, undefined);
     if (lane) {
-      x = Math.max(lane.left, Math.min(lane.right, x || innerWidth / 2));
+      x = Math.max(lane.left, Math.min(lane.right, x));
       y = lane.y;
+      visits.set(lane.pane, performance.now());
     }
   }
 
+  function mark(finding: Element | undefined) {
+    if (finding?.hasAttribute("data-kitten-finding")) finding.toggleAttribute("data-kitten-marked", true);
+  }
+
   function tick(time: number) {
+    frame = 0;
     const elapsed = Math.min(time - (lastFrame || time), 50);
     lastFrame = time;
-    if (time >= measureAt) {
+    if (dirty && time >= measureAt) {
+      dirty = false;
       reposition();
-      measureAt = time + 650;
+      measureAt = time + 80;
+    }
+    if (reduced.matches) {
+      if (wrapper.hasAttribute("data-walking")) {
+        syncMotion();
+        return;
+      }
+      if (sleeping) wrapper.dataset.rest = "doze";
+      else mark(destination?.finding);
+      if (dirty) frame = requestAnimationFrame(tick);
+      return;
     }
     wrapper.toggleAttribute("data-walking", Boolean(lane));
-    parked = parked && !jump && Boolean(lane?.finding && lane.finding === destination?.finding);
+    parked = parked && !crossing && Boolean(lane?.finding && lane.finding === destination?.finding);
+    if (sleeping) wrapper.dataset.rest = "doze";
+    let motion: Motion | undefined;
     if (lane) {
-      if (jump) {
-        const t = Math.min(1, (time - jump.start) / 550);
-        x = jump.fromX + (jump.x - jump.fromX) * t;
-        y = jump.fromY + (jump.lane.y - jump.fromY) * t - 44 * Math.sin(Math.PI * t);
-        if (t === 1) {
+      if (!nextRestAt) nextRestAt = time + 5500;
+      if (!sleeping && !crossing && !destination && !panelTarget && !rest) {
+        if (time >= nextRestAt) {
+          const planned = rests[restIndex++ % rests.length];
+          rest = planned.pose === "hang" && (lane.surface === "window" || lane.y + 48 > (lane.floor ?? innerHeight)) ? "sit" : planned.pose;
+          wrapper.dataset.rest = rest;
+          nextRestAt = time + planned.duration + 7000;
+          restTimer = window.setTimeout(() => { endRest(); refresh(); }, planned.duration);
+        } else if (time >= nextPanelAt) {
+          panelTarget = nextPanel(lanes, lane, x, visits);
+          nextPanelAt = time + 4200;
+        }
+      }
+      if (sleeping || rest) {
+        y = lane.y;
+      } else if (crossing) {
+        crossing.elapsed += elapsed;
+        const pose = crossingPose(kind, crossing);
+        x = pose.x;
+        y = pose.y;
+        motion = pose.motion;
+        if (!motion) {
           previous = lane;
-          lane = jump.lane;
+          lane = crossing.lane;
+          if (panelTarget?.pane === lane.pane) {
+            visits.set(lane.pane, time);
+            panelTarget = undefined;
+            nextPanelAt = time + 4700;
+          }
           direction = x < (lane.left + lane.right) / 2 ? 1 : -1;
-          jump = undefined;
+          nextTrickAt = time + 2200;
+          crossing = undefined;
         }
       } else if (destination && lane.finding === destination.finding) {
         const stop = (lane.left + lane.right) / 2;
@@ -140,25 +244,25 @@ export function walk(wrapper: HTMLDivElement): () => void {
         if (!parked && nextX !== x) direction = Math.sign(nextX - x);
         x = nextX;
         if (x === stop) {
-          if (lane.finding?.hasAttribute("data-kitten-finding") && !lane.finding.hasAttribute("data-kitten-marked")) {
-            lane.finding.setAttribute("data-kitten-marked", "");
-          }
+          mark(lane.finding);
           parked = true;
         }
         y = lane.y;
       } else {
-        const goal = destination ? (destination.left + destination.right) / 2 : direction > 0 ? lane.right : lane.left;
+        const targetLane = destination ?? panelTarget;
+        const goal = targetLane ? (targetLane.left + targetLane.right) / 2 : direction > 0 ? lane.right : lane.left;
         const takeoff = Math.max(lane.left, Math.min(lane.right, goal));
         const nextX = stepToward(x, takeoff, elapsed * 0.08);
         if (nextX !== x) direction = Math.sign(nextX - x);
         x = nextX;
         y = lane.y;
         if (x === takeoff) {
-          const target = destination
-            ? { lane: destination, x: Math.max(destination.left, Math.min(destination.right, x)) }
-            : nextLanding(lanes, lane, x, previous);
+          const target = targetLane
+            ? { lane: targetLane, x: Math.max(targetLane.left, Math.min(targetLane.right, x)) }
+            : time >= nextTrickAt ? nextLanding(lanes, lane, x, previous, kind) : undefined;
           if (target) {
-            jump = { ...target, fromX: x, fromY: y, start: time };
+            crossing = { ...target, fromX: x, fromY: y, elapsed: 0 };
+            motion = crossingPose(kind, crossing).motion;
             if (Math.abs(target.x - x) > 2) direction = Math.sign(target.x - x);
           } else {
             direction *= -1;
@@ -169,27 +273,59 @@ export function walk(wrapper: HTMLDivElement): () => void {
       wrapper.style.setProperty("--kitten-y", `${y - 43}px`);
       wrapper.style.setProperty("--kitten-facing", String(direction));
     }
-    wrapper.toggleAttribute("data-jumping", Boolean(jump));
+    if (motion !== wrapper.dataset.motion) {
+      if (motion) wrapper.dataset.motion = motion;
+      else delete wrapper.dataset.motion;
+    }
+    wrapper.toggleAttribute("data-jumping", Boolean(crossing));
     wrapper.toggleAttribute("data-parked", parked);
-    frame = requestAnimationFrame(tick);
+    if (dirty || (lane && !sleeping && !rest && !parked)) frame = requestAnimationFrame(tick);
   }
 
-  function refresh() { measureAt = Math.min(measureAt, lastFrame + 80); }
-  function syncMotion() {
+  function refresh() {
+    dirty = true;
+    if (!document.hidden && !frame) frame = requestAnimationFrame(tick);
+  }
+  function stopMotion() {
     cancelAnimationFrame(frame);
+    frame = 0;
+    lane = undefined;
+    previous = undefined;
+    destination = undefined;
+    panelTarget = undefined;
+    visits.clear();
+    nextPanelAt = 0;
+    nextRestAt = 0;
+    endRest();
+    crossing = undefined;
+    parked = false;
     wrapper.removeAttribute("data-walking");
-    if (reduced.matches || document.hidden) return;
+    wrapper.removeAttribute("data-jumping");
+    wrapper.removeAttribute("data-parked");
+    delete wrapper.dataset.motion;
+    nextTrickAt = 0;
     measureAt = 0;
     lastFrame = 0;
-    frame = requestAnimationFrame(tick);
   }
+  function syncMotion() {
+    stopMotion();
+    refresh();
+  }
+  const changes = new MutationObserver((records) => {
+    if (layoutChanged(records)) refresh();
+  });
+  changes.observe(document.body, { childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ["class", "style", "hidden", "inert", "aria-hidden", "aria-expanded", "aria-modal", "role", "data-state",
+      "data-panel-size", "data-collapsed", "data-sidebar-thread-id", "data-timeline-row-id", "data-kitten-finding", "open"] });
   window.addEventListener("scroll", refresh, { capture: true, passive: true });
   window.addEventListener("resize", refresh, { passive: true });
   reduced.addEventListener("change", syncMotion);
   document.addEventListener("visibilitychange", syncMotion);
   syncMotion();
   return () => {
-    cancelAnimationFrame(frame);
+    stopMotion();
+    changes.disconnect();
+    sizes.disconnect();
     window.removeEventListener("scroll", refresh, true);
     window.removeEventListener("resize", refresh);
     reduced.removeEventListener("change", syncMotion);

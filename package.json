@@ -1,13 +1,13 @@
 {
   "name": "bb-plugin-kitten-tamagotchi",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
   "keywords": ["bb-plugin", "tamagotchi", "desktop-pet", "code-review"],
   "engines": { "bb": ">=0.50", "bbPluginSdk": ">=0.6.157" },
   "bb": {
     "name": "Лох цветочный",
-    "description": "Заведи котёнка или выдру, которые гуляют по чату BB и отмечают замечания к коду. Корми питомца, играй с ним и укладывай спать.",
+    "description": "Кот прыгает по боковым панелям BB, а выдра ныряет между ними. Погладь питомца, пошарь с ним в горшке или позови его оставить кучку у замечания в ревью.",
     "branding": { "icon": "./kitten.svg" },
     "server": "./server.ts",
     "app": "./app.tsx",
@@ -15,7 +15,8 @@
   },
   "bbMarketplace": {
     "category": "themes-and-appearance",
-    "secondaryCategories": ["code-and-reviews"]
+    "secondaryCategories": ["code-and-reviews"],
+    "screenshots": ["./screenshots/windowsill.png"]
   },
   "dependencies": { "zod": "^4.6.5" },
   "devDependencies": {

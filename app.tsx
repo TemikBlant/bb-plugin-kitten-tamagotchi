@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { definePluginApp, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
-import { coats, settle, type Action, type Coat, type Kitten } from "./game.ts";
+import { definePluginApp, experimental_Icon as Icon, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import { coats, settle, treasureIds, treasures, type Action, type Coat, type Kitten } from "./game.ts";
 import type { rpcContract } from "./server.ts";
 import { walk } from "./walker.ts";
 import "./walker.css";
+import "./room.css";
+import "./windowsill.css";
 
 const button = "rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
 const overlayKey = "kitten-tamagotchi:overlay";
@@ -73,75 +75,212 @@ function KittenPage() {
   const [kitten, setKitten] = useState<Kitten>();
   const [now, setNow] = useState(Date.now);
   const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
   const [error, setError] = useState("");
   const [draftName, setDraftName] = useState<string>();
-  const [reload, setReload] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [gesture, setGesture] = useState<{ kind: Action["kind"]; sequence: number }>();
+  useRealtime("kitten-changed", () => setRevision((value) => value + 1));
 
   useEffect(() => {
     let active = true;
     rpc.call("get").then((value) => {
-      if (active) { setKitten(value); setNow(Date.now()); setError(""); }
-    }, (cause) => { if (active) setError(String(cause)); });
+      if (!active) return;
+      setKitten((old) => old && old.updatedAt > value.updatedAt ? old : value);
+      setNow(Date.now());
+      setError("");
+    }, (cause) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
+    return () => { active = false; };
+  }, [rpc, revision]);
+
+  useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => { active = false; clearInterval(timer); };
-  }, [rpc, reload]);
+    return () => clearInterval(timer);
+  }, []);
 
   async function care(action: Action) {
-    if (pending) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setPending(true);
     setError("");
     try {
-      setKitten(await rpc.call("care", action));
+      const value = await rpc.call("care", action);
+      setKitten((old) => old && old.updatedAt > value.updatedAt ? old : value);
       setNow(Date.now());
+      setGesture((last) => ({ kind: action.kind, sequence: (last?.sequence ?? 0) + 1 }));
       if (action.kind === "rename") setDraftName(undefined);
-    } catch (cause) { setError(String(cause)); } finally { setPending(false); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
   }
 
-  const current = kitten ? settle(kitten, now) : undefined;
-  const status = current?.sleeping ? "Спит и набирается сил" : !current ? "" : current.fullness < 35 ? "Хочет есть" : current.energy < 25 ? "Хочет спать" : current.mood < 40 ? "Хочет внимания" : "Всё хорошо";
+  const current = kitten && settle(kitten, now);
+  if (!current) return <div className="kitten-room"><main className="kitten-room-inner" role="status">
+    <p>{error || "Ищем хозяина подоконника…"}</p>
+    {error && <button className="kitten-tool" onClick={() => { setError(""); setRevision((count) => count + 1); }}>Попробовать снова</button>}
+  </main></div>;
 
-  return <div className="h-full overflow-auto px-4 py-8">
-    <main className="mx-auto w-full max-w-lg">
-      {!current ? <div role="status" className="space-y-2">
-        <p>{error || "Питомец просыпается…"}</p>
-        {error && <button className={button} onClick={() => { setError(""); setReload((count) => count + 1); }}>Попробовать снова</button>}
-      </div> : <div className="space-y-4 overflow-hidden rounded-2xl border border-border bg-card p-4 sm:p-6">
-        <div className="rounded-xl bg-[#fae3cb] p-3">
-          <Portrait sleeping={current.sleeping} happy={current.mood >= 85} coat={current.coat} />
+  const status = current.sleeping ? "Спит и набирается сил" : current.energy < 15 ? "Устал играть. Пора поспать."
+    : current.fullness < 35 ? "Проверяет, что там в миске" : current.mood < 40 ? "Подставляет ухо для поглаживаний" : "Греет пузико на подоконнике";
+  const actions = [
+    { kind: "feed", label: "Покормить", icon: "Fish" },
+    { kind: "pet", label: "Погладить", icon: "Hand" },
+    { kind: "play", label: "Поиграть", icon: "Volleyball" },
+    { kind: current.sleeping ? "wake" : "sleep", label: current.sleeping ? "Разбудить" : "Уложить спать", icon: current.sleeping ? "Sun" : "Moon" },
+  ] as const;
+  const stats = [["Сытость", current.fullness], ["Настроение", current.mood], ["Энергия", current.energy]] as const;
+  const fullPot = current.collection.length === treasureIds.length;
+
+  return <div className="kitten-room">
+    <main className="kitten-room-inner">
+      <header className="kitten-heading">
+        <h1>{current.name}</h1>
+        <p>{status}</p>
+      </header>
+
+      <div className="kitten-stage" data-sleeping={current.sleeping}>
+        <div className="kitten-scene">
+          <button type="button" className="kitten-portrait-button" disabled={pending}
+            aria-label={current.sleeping ? "Разбудить питомца" : "Погладить питомца"}
+            onClick={() => void care({ kind: current.sleeping ? "wake" : "pet" })}>
+            <span key={gesture?.sequence} data-gesture={gesture?.kind}>
+              <Portrait sleeping={current.sleeping} happy={current.mood >= 85} coat={current.coat} />
+            </span>
+          </button>
         </div>
-        <fieldset className="space-y-1" disabled={pending}>
-          <legend className="text-sm">Внешность</legend>
-          <div className="flex flex-wrap gap-2">{coats.map((coat) => <button key={coat} type="button"
-            className={`${button} aria-pressed:border-primary`} aria-pressed={current.coat === coat} disabled={current.coat === coat}
-            onClick={() => void care({ kind: "change-coat", coat })}>{coatLabels[coat]}</button>)}</div>
-        </fieldset>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0"><h2 className="break-words text-2xl font-semibold">{current.name}</h2><p aria-live="polite" className="text-sm text-muted-foreground">{status}</p></div>
-          {draftName === undefined && <button className={button} onClick={() => setDraftName(current.name)}>Переименовать</button>}
+        <p className="kitten-speech" role="status"><Icon name="MessageCircle" aria-hidden="true" />
+          <span>{current.reaction || (current.sleeping ? "Ещё пять минуточек…" : current.coat === "otter" ? "Камешек со мной. Можно начинать день." : "Цветы политы. Землю я тоже проверил.")}</span>
+        </p>
+      </div>
+
+      <div className="kitten-actions" role="group" aria-label="Уход за питомцем">
+        {actions.map(({ kind, label, icon }) => <button key={kind} type="button" className="kitten-tool"
+          disabled={pending || (current.sleeping && kind !== "wake") || (kind === "play" && current.energy < 15)}
+          onClick={() => void care({ kind })}><Icon name={icon} aria-hidden="true" />{label}</button>)}
+      </div>
+      {error && <p role="alert" className="kitten-error">{error}</p>}
+      <div className="kitten-stats">
+        {stats.map(([label, amount]) => <label key={label}>
+          <span>{label} <small>{Math.round(amount)}%</small></span><progress value={amount} max={100} />
+        </label>)}
+      </div>
+
+      <section className="kitten-pot" aria-label="Тайник в горшке">
+        <div className="kitten-pot-heading">
+          <div><h2>Тайник в горшке</h2><p>{fullPot ? "Вся добыча на месте." : current.collection.length ? "На дне ещё что-то шуршит." : "Тут явно что-то закопано."}</p></div>
+          <button className="kitten-dig" type="button" disabled={pending || current.sleeping}
+            onClick={() => void care({ kind: "dig" })}><Icon name="Shovel" aria-hidden="true" />Пошарить в горшке</button>
         </div>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={overlay.visible} onChange={(event) => overlay.show(event.target.checked)} /> Показывать поверх BB</label>
-        {draftName !== undefined && <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void care({ kind: "rename", name: draftName }); }}>
-          <input aria-label="Имя питомца" autoFocus className="min-w-24 flex-1 rounded-lg border border-border bg-background px-2" required maxLength={24} value={draftName} onChange={(event) => setDraftName(event.target.value)} />
-          <button className={button} disabled={pending || !draftName.trim()}>Сохранить</button>
-          <button type="button" className={button} disabled={pending} onClick={() => setDraftName(undefined)}>Отмена</button>
-        </form>}
-        <div className="space-y-2">
-          {([["Сытость", current.fullness, "accent-[#d07d4f]"], ["Настроение", current.mood, "accent-[#ca698d]"], ["Энергия", current.energy, "accent-[#6c82d2]"]] as const).map(([label, amount, color]) => <label key={label} className="block text-sm">
-            <span className="flex justify-between"><span>{label}</span><span className="tabular-nums text-muted-foreground">{Math.round(amount)}%</span></span>
-            <progress className={`block h-2 w-full ${color}`} value={amount} max={100} />
-          </label>)}
+        {current.collection.length > 0 && <details className="kitten-collection">
+          <summary>Находки <span>{current.collection.length} из {treasureIds.length}</span></summary>
+          <ul>{current.collection.map((id) => <li key={id}><b>{treasures[id].name}</b><span>{treasures[id].description}</span></li>)}</ul>
+        </details>}
+      </section>
+
+      <details className="kitten-settings">
+        <summary>Внешность и повадки</summary>
+        <div className="kitten-settings-body">
+          <fieldset disabled={pending} className="kitten-coats">
+            <legend>Внешность</legend>
+            {coats.map((coat) => <button key={coat} type="button" className="kitten-tool" aria-pressed={current.coat === coat}
+              onClick={() => { if (coat !== current.coat) void care({ kind: "change-coat", coat }); }}>{coatLabels[coat]}</button>)}
+          </fieldset>
+          {draftName === undefined ? <button className="kitten-tool" onClick={() => setDraftName(current.name)}>Переименовать</button>
+          : <form className="kitten-rename" onSubmit={(event) => { event.preventDefault(); void care({ kind: "rename", name: draftName }); }}>
+              <label>Имя питомца<input autoFocus required maxLength={24} value={draftName} onChange={(event) => setDraftName(event.target.value)} /></label>
+              <button className="kitten-tool" disabled={pending || !draftName.trim()}>Сохранить</button>
+              <button type="button" className="kitten-tool" disabled={pending} onClick={() => setDraftName(undefined)}>Отмена</button>
+            </form>}
+          <label className="kitten-visibility"><input type="checkbox" checked={overlay.visible} onChange={(event) => overlay.show(event.target.checked)} /> Показывать поверх BB</label>
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <button className={button} disabled={pending || current.sleeping} onClick={() => void care({ kind: "feed" })}>Покормить</button>
-          <button className={button} disabled={pending || current.sleeping || current.energy < 15} onClick={() => void care({ kind: "play" })}>Поиграть</button>
-          <button className={button} disabled={pending || current.sleeping} onClick={() => void care({ kind: "pet" })}>Погладить</button>
-          <button className={button} disabled={pending} onClick={() => void care({ kind: current.sleeping ? "wake" : "sleep" })}>{current.sleeping ? "Разбудить" : "Уложить спать"}</button>
-        </div>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <p className="text-xs text-muted-foreground">Показатели меняются со временем. Даже после долгого перерыва питомец будет тебя ждать.</p>
-      </div>}
+      </details>
     </main>
   </div>;
+}
+
+function RestingPet({ coat }: { coat: Coat }) {
+  const otter = coat === "otter";
+  const fur = otter ? "#9b6042" : "var(--kitten-fur, #e9965d)";
+  const light = otter ? "#ffe0b0" : "var(--kitten-light, #ffdbad)";
+  const paw = otter ? "#714532" : "var(--kitten-tail-color, #b45b35)";
+  const ink = otter ? "#352921" : "var(--kitten-eyes, #593627)";
+
+  function face(asleep = false) {
+    if (otter) return <g>
+      <path d="M-15-1c-4-1-3-7 0-8 2-1 4 1 4 3m22 0c1-3 3-4 5-2 2 2 2 5-1 7" fill={paw} />
+      <path d="M-15-.5c0-7 6-10 15-10s15 3 15 10c0 6-5 12-15 12S-15 6-15-.5Z" fill={fur} />
+      <path d="M-13 0q5-4 12 0l1 2 1-2q8-4 12 0 2 6-5 9-9 5-17-1-4-3-4-8Z" fill="#efc795" />
+      {asleep ? <path d="M-10-2q2.5 3.5 5 0m10 0q2.5 3.5 5 0" fill="none" stroke={ink} strokeWidth="1.8" /> : <>
+        <path d="M-9-3q3-4 5 0m8 0q3-4 5 0" fill="none" stroke="#67412e" strokeWidth="1.4" />
+        <ellipse cx="-6.6" cy="-2" rx="1.8" ry="2.1" fill={ink} /><ellipse cx="6.6" cy="-2" rx="1.8" ry="2.1" fill={ink} />
+        <path d="M-6.1-2.8h.1m13.1 0h.1" stroke="#fff5df" strokeWidth="1.2" />
+      </>}
+      <path d="M-9 4q4-3 9-1 5-2 9 1-1 6-9 7-8-1-9-7Z" fill={light} />
+      <path d="M-3.8 1.8q3.8-2 7.6 0 .4 2-3.8 4.1-4.1-2.1-3.8-4.1Z" fill={ink} />
+      <path d="m-.7 1.8 1.7-.1" stroke="#dfc6a9" strokeWidth=".85" />
+      <path d="M0 5.3v1.1m-3.5.8q1.7 1.8 3.5-.8 1.8 2.6 3.5.8m-11-3.5-6-.9m7.1 3-6.1 1m20-3.1 5.9-.9m-6.5 3 6.1 1" stroke="#835d43" strokeWidth=".9" />
+    </g>;
+    return <g>
+      <path d="M-13-5l-1-12 9 6q6-2 11 0l9-6-1 13q4 13-13 15Q-16 11-13-5Z" fill="var(--kitten-face, #f2a66f)" />
+      <path d="m-11-8-1-5 5 4m15 0 5-4-1 5" fill="#efb6aa" />
+      {coat === "ginger" && <path d="m-4-10 2 4m5-4-1 4" stroke={paw} strokeWidth="1.7" />}
+      <ellipse cx="0" cy="5" rx="8" ry="5.6" fill={light} />
+      <path d={asleep ? "M-10-2q3 4 6 0m7 0q3 4 6 0" : "M-7-3v1.5M7-3v1.5"} stroke={ink} strokeWidth="2" fill="none" />
+      <path d="M-3.1 3q3-1.6 6.2 0L0 6Z" fill="#bd807b" />
+      <path d="M0 6v1m-4 0q2 2 4 0 2 2 4 0" stroke="#795747" strokeWidth="1.1" fill="none" />
+    </g>;
+  }
+
+  return <svg className="kitten-rest" data-kitten-coat={coat} viewBox="0 0 96 114" fill="none" strokeLinecap="round" strokeLinejoin="round">
+    <g className="kitten-rest-sit">
+      {otter && <path d="M43 37C34 44 26 51 13 44 15 52 33 58 45 49Z" fill={paw} />}
+      <path d={otter ? "M41 23c2 6-6 11-9 18-3 9 2 13 12 13h11c11 0 12-6 8-13-4-6-8-11-7-18Z" : "M42 21q-4 8-10 19-6 15 14 14h10q13 0 6-14l-7-18Z"} fill={fur} />
+      <path d="M42 26q6 4 13 0-2 6 2 12 5 12-8 14-13-2-9-13 4-7 2-13Z" fill={light} />
+      <g transform="translate(49 21)">{face()}</g>
+      <path d="M35 51q3-4 9 0m9 0q4-4 8 0" stroke={otter ? paw : light} strokeWidth="5" />
+      {otter ? <g className="kitten-pocket-stone">
+        <path d="M42 41q-2-5 4-7 6-4 10 2 4 4-1 7-9 7-13-2Z" fill="#8ca79b" stroke="#536f65" strokeWidth="1.3" />
+        <path d="m46 38 5-2" stroke="#d3dfc5" strokeWidth="1.6" />
+        <path d="m38 37q1 5 6 5m16-6q-1 5-6 5" stroke={paw} strokeWidth="4.8" />
+        <path d="m41 41 1.8.8m14.8-1.5-1.7.7" stroke="#c68e65" strokeWidth="1" />
+      </g> : <g className="kitten-curl-tail">
+        <path d="M34 38q-13 11 2 13 12 3 22-2" stroke={paw} strokeWidth="6" />
+        <path d="m55 50 4-1" stroke={light} strokeWidth="5" />
+      </g>}
+    </g>
+    <g className="kitten-rest-doze">
+      <g className="kitten-rest-breath">
+        {otter ? <>
+          <path d="M36 41Q20 51 8 44q8 13 28 5Z" fill={paw} />
+          <path d="M25 42q5-8 16-6 13 3 23-5 7 11 1 18-8 7-25 5-19-.5-15-12Z" fill={fur} />
+          <path d="M30 40q7-6 18-2 8 2 14-3 4 7-7 11-14 3-25-6Z" fill={light} />
+          <path d="M28 45q-6-5-6-10m11 7q-4-4-4-9" stroke={paw} strokeWidth="5" />
+          <g transform="translate(66 37) rotate(16) scale(.93)">{face(true)}</g>
+          <path d="m44 39 5 3m5-4-4 4" stroke={paw} strokeWidth="4.7" />
+        </> : <>
+          <ellipse cx="47" cy="40" rx="26" ry="14" fill={fur} />
+          <g transform="translate(61 39) rotate(-17) scale(.85)">{face(true)}</g>
+          <path d="M26 37q-8 15 13 14 10 0 18-6" stroke={paw} strokeWidth="7" />
+          <path d="m52 48 5-3" stroke={light} strokeWidth="6" />
+        </>}
+      </g>
+      <path d="M72 22h4l-4 4h4m2-13h6l-6 6h6" stroke="#718485" strokeWidth="1.8" />
+    </g>
+    <g className="kitten-rest-hang">
+      <g className="kitten-rest-swing">
+        <path d={otter ? "M51 93q5 14 18 11-7 12-23-4Z" : "M47 94q13 11 18 1"} fill={otter ? paw : "none"} stroke={paw} strokeWidth={otter ? 1 : 5} />
+        <path d="m44 94-2 9m11-10 4 8" stroke={paw} strokeWidth="5" />
+        <ellipse cx="48" cy="88" rx="12" ry="14" fill={fur} />
+        <ellipse cx="48" cy="89" rx="7" ry="10" fill={light} />
+        <path d={otter ? "M40 82q-4-13 4-27m12 25q4-11-4-25" : "M40 82q-5-13 8-27m9 29q6 6 9 1"} stroke={fur} strokeWidth="6.5" />
+        <g transform={otter ? "translate(48 74) scale(.87)" : "translate(51 75) rotate(8) scale(.83)"}>{face()}</g>
+      </g>
+      <path d={otter ? "M41.5 54q2-4 4 0m4.5 0q2-4 4 0" : "M45 54q3-4 6 0"} stroke={otter ? paw : light} strokeWidth="4.5" />
+    </g>
+  </svg>;
 }
 
 function KittenOverlay() {
@@ -150,12 +289,14 @@ function KittenOverlay() {
   const [kitten, setKitten] = useState<Kitten>();
   const [revision, setRevision] = useState(0);
   const walker = useRef<HTMLDivElement>(null);
-  const awake = visible && kitten?.sleeping === false;
+  const onScreen = visible && kitten !== undefined;
+  const sleeping = kitten?.sleeping === true;
+  const walkerKind = kitten?.coat === "otter" ? "otter" : "cat";
   useRealtime("kitten-changed", () => setRevision((value) => value + 1));
 
   useEffect(() => {
-    if (awake && walker.current) return walk(walker.current);
-  }, [awake]);
+    if (onScreen && walker.current) return walk(walker.current, walkerKind, sleeping);
+  }, [onScreen, walkerKind, sleeping]);
 
   useEffect(() => {
     if (!visible) return;
@@ -165,19 +306,27 @@ function KittenOverlay() {
   }, [visible, revision, rpc]);
 
   if (!visible || !kitten) return null;
-  if (kitten.sleeping) return <div aria-hidden="true" className="kitten-nap"><Portrait sleeping happy={false} coat={kitten.coat} /></div>;
 
-  return <div ref={walker} aria-hidden="true" className="kitten-walk">
-    {kitten.coat === "otter" ? <svg className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none">
-      <path className="kitten-tail" d="M32 34Q14 39 3 28q4 15 27 16Z" fill="#79553e" />
-      <path className="kitten-leg kitten-leg-alt" d="M37 42 39 53h6m20-11 2 11h6" stroke="#79553e" strokeWidth="5" strokeLinecap="round" />
-      <ellipse cx="49" cy="37" rx="26" ry="12" fill="#94694e" />
-      <path className="kitten-leg" d="M31 43 34 54h7m18-11 4 11h7" stroke="#a67857" strokeWidth="5" strokeLinecap="round" />
-      <circle cx="66" cy="24" r="6" fill="#79553e" /><circle cx="66" cy="24" r="3" fill="#c7957b" />
-      <ellipse cx="75" cy="33" rx="15" ry="12" fill="#a67857" />
-      <ellipse cx="83" cy="37" rx="9" ry="6" fill="#f0d7b6" />
-      <path d="M79 31v1m10 3h2" stroke="#392820" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="m84 38 7 1m-8 1 7 2" stroke="#79553e" strokeLinecap="round" />
+  return <div ref={walker} aria-hidden="true" className="kitten-walk" data-sniff={kitten.coat === "otter" ? "буль?" : "мур?"}>
+    <span className="kitten-walk-body">
+    {kitten.coat === "otter" ? <svg data-kitten-coat="otter" className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path className="kitten-leg kitten-leg-alt" d="M39 40q-4 9 2 11l4 1m16-13q-2 7 4 11l4 .5" stroke="#754632" strokeWidth="4.8" />
+      <path className="kitten-tail" d="M39 32c-10 2-17 6-25 5-6-.2-9-2-12-5 3 8 11 12 19 12 9 .5 17-2 22-7Z" fill="#915538" stroke="#794832" strokeWidth=".9" />
+      <path d="M23 37c0-9 11-14 23-12 9 2 14 2 20-4 6-5 15-5 20 .5 2 3 3 3 6 4 5 3 3 8-3 11-5 2-10 0-15 4-5 5-14 7-26 5-9-1-16 1-21-2-3-1-4-3-4-6Z" fill="#9b6042" stroke="#794832" strokeWidth="1.1" />
+      <path d="M29 32q6-9 19-6c8 2 14 1 19-3-5 7-11 8-19 6-7-2-14 .5-19 3Z" fill="#b87953" />
+      <path d="M42 42c8 .5 15-.8 21-7 3-4 7-8 13-8l13 7c-8 3-13 2-18 7-7 6-19 6-29 1Z" fill="#d39869" />
+      <path d="M72 30q6-6 12-4 4-2 8 0 5 4-1 8-10 4-19-1Z" fill="#efc795" />
+      <path d="M66 38q5-6 13-5 8 2 14-2-2 5-10 6-9 0-14 6-4 2-7 2Z" fill="#ffe0b0" />
+      <path className="kitten-leg" d="M32 39q6-1 8 1-2 5-4 8 0 2 4 2 4 0 4 3h-8q-5 0-5-4l1-5m29-5q4-4 8-2l-1 9q-.2 3 4 4 3 .3 3 3h-7q-4 0-5-4Z" fill="#995d3f" stroke="#7d4e36" strokeWidth="1" />
+      <path d="M70 20q3-5 6-3l1 2" fill="#885139" />
+      <path d="M65 24q-2-5 2-7 4-.5 5 4-.7 4-5 4" fill="#925638" stroke="#794832" strokeWidth="1.2" />
+      <path d="M66.5 21q1-2.8 3-.8" stroke="#d29871" strokeWidth="1.4" />
+      <path d="M77 23q3-3 6-.7" stroke="#754630" strokeWidth="1.1" />
+      <ellipse cx="80.3" cy="24.8" rx="2.4" ry="2.5" fill="#382922" />
+      <circle cx="81" cy="24" r=".9" fill="#fff5df" />
+      <path d="M88.6 25.7q3.8-2 6.1.4.4 2.4-3.1 4-3.1-.7-3-4.4Z" fill="#392923" />
+      <path d="m91.4 26.1 1.7.1" stroke="#ead1ae" strokeWidth=".95" />
+      <path d="M91.5 30.1q-.8 2.7-5.3 2.3m-2.7-3.5-5.5-1.2m5.3 3.6-6 .1" stroke="#936448" strokeWidth="1" />
     </svg> : <svg data-kitten-coat={kitten.coat} className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none">
       <path className="kitten-tail" d="M25 35C8 36 7 22 13 14" stroke="var(--kitten-tail-color, #b45b35)" strokeWidth="6" strokeLinecap="round" />
       <path className="kitten-leg kitten-leg-alt" d="M35 42 39 53 46 53M63 42 67 53 74 53" stroke="var(--kitten-light, #bc6c43)" strokeWidth="5" strokeLinecap="round" />
@@ -189,30 +338,57 @@ function KittenOverlay() {
       <path d="M75 36v1m9 2h3" stroke="var(--kitten-eyes, #593627)" strokeWidth="2.5" strokeLinecap="round" />
       <path d="m82 41 3 1m-4 1 4 2" stroke="#996b56" strokeWidth="1" strokeLinecap="round" />
     </svg>}
+    </span>
+    {kitten.coat === "otter" && <span className="kitten-walk-water" />}
+    <RestingPet coat={kitten.coat} />
   </div>;
 }
 
-function CodeFinding({ attributes, openWorkspaceFile }: {
-  attributes: Readonly<Record<string, string>>;
-  openWorkspaceFile: ((path: string) => boolean) | null;
-}) {
-  const [dismissed, setDismissed] = useState(false);
+function CodeFinding({ attributes, message, openWorkspaceFile }: import("@get-bb/plugin-sdk/app").PluginMessageDirectiveProps) {
+  const finding = useRef<HTMLDetailsElement>(null);
   const [openFailed, setOpenFailed] = useState(false);
   const { file, line, title, detail, fix } = attributes;
-  const safeFile = file && file.length <= 512 && !/[:\\\x00-\x1f]/.test(file) && file.split("/").every((part) => part && part !== "." && part !== "..");
-  const location = safeFile ? `${file}${/^\d{1,8}$/.test(line ?? "") ? `:${line}` : ""}` : "";
-  if (!location || !title?.trim() || !detail?.trim()) return null;
-  return <details className="kitten-finding" data-kitten-finding={dismissed ? undefined : ""}>
-    <summary className="cursor-pointer rounded border border-border px-2 py-1 text-sm">
-      <strong>{title.slice(0, 200)}</strong> <code>{location}</code>
+  const safeFile = file && file.length <= 512 && file.trim() === file &&
+    !/[:\\\x00-\x1f\x7f]/.test(file) && !file.startsWith("~/") &&
+    file.split("/").every((part) => part && part !== "." && part !== "..");
+  const location = safeFile ? file + (/^[1-9]\d{0,7}$/.test(line ?? "") ? `:${line}` : "") : "";
+  let fingerprint = 2166136261;
+  for (const char of `${location}\n${title?.slice(0, 200) ?? ""}`) {
+    fingerprint = Math.imul(fingerprint ^ char.codePointAt(0)!, 16777619);
+  }
+  const markerKey = `kitten-tamagotchi:skip:${message.threadId}:${message.id}:${fingerprint >>> 0}`;
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const dismissed = dismissedKey === markerKey;
+
+  useEffect(() => {
+    finding.current?.removeAttribute("data-kitten-marked");
+    try { setDismissedKey(sessionStorage.getItem(markerKey) === "1" ? markerKey : null); }
+    catch { setDismissedKey(null); }
+    setOpenFailed(false);
+  }, [markerKey]);
+
+  function toggleMarker() {
+    finding.current?.removeAttribute("data-kitten-marked");
+    setDismissedKey(dismissed ? null : markerKey);
+    try {
+      if (dismissed) sessionStorage.removeItem(markerKey);
+      else sessionStorage.setItem(markerKey, "1");
+    } catch { /* Метку можно убрать и при недоступном хранилище вкладки. */ }
+  }
+
+  if (!title?.trim() || !detail?.trim()) return null;
+  return <details ref={finding} className="kitten-finding" data-kitten-finding={dismissed ? undefined : ""} style={{ overflowWrap: "anywhere" }}>
+    <summary className="cursor-pointer rounded border border-border px-2 py-1 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+      <strong>{title.slice(0, 200)}</strong>{location && <> <code>{location}</code></>}
     </summary>
     <div className="space-y-2 px-2 py-2 text-sm">
       <p>{detail.slice(0, 1500)}</p>
-      {fix && <p><strong>Как исправить:</strong> {fix.slice(0, 1500)}</p>}
+      {fix?.trim() && <p><strong>Как исправить:</strong> {fix.slice(0, 1500)}</p>}
       <div className="flex flex-wrap gap-2">
-        {openWorkspaceFile && <button type="button" className={button} onClick={() => setOpenFailed(!openWorkspaceFile(file))}>Открыть файл</button>}
-        <button type="button" className={button} onClick={() => setDismissed(!dismissed)}>{dismissed ? "Вернуть метку" : "Убрать метку"}</button>
+        {safeFile && openWorkspaceFile && <button type="button" className={button} onClick={() => setOpenFailed(!openWorkspaceFile(file))}>Открыть файл</button>}
+        <button type="button" className={button} onClick={toggleMarker}>{dismissed ? "Подозвать обратно" : "Убрать метку"}</button>
       </div>
+      {dismissed && <p role="status">Совочек сделал своё дело. Замечание на месте.</p>}
       {openFailed && <p role="status">BB не смог открыть файл. Путь указан в замечании.</p>}
     </div>
   </details>;

@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, initialKitten, settle } from "./game.ts";
+import { act, initialKitten, settle, treasures, treasureIds } from "./game.ts";
+import { rpcContract } from "./server.ts";
 
 const hour = 3_600_000;
 
 for (const coat of ["black-white", "otter"]) {
   test(`switching to ${coat} preserves the name, progress and sleep`, () => {
-    const ginger = { ...initialKitten(0), name: "Мила", fullness: 27, mood: 45, energy: 16, sleeping: true };
+    const ginger = { ...initialKitten(0), name: "Мила", fullness: 27, mood: 45, energy: 16, sleeping: true, collection: ["keycap"] };
     const changed = act(ginger, { kind: "change-coat", coat }, 0);
-    assert.deepEqual(changed, { ...ginger, coat });
-    assert.deepEqual(act(changed, { kind: "change-coat", coat: "ginger" }, 0), ginger);
+    assert.ok(changed.reaction);
+    assert.deepEqual({ ...changed, reaction: "" }, { ...ginger, coat });
+    const restored = act(changed, { kind: "change-coat", coat: "ginger" }, 0);
+    assert.deepEqual({ ...restored, reaction: "" }, ginger);
   });
 }
 
@@ -34,4 +37,45 @@ test("play spends energy while petting does not", () => {
   assert.equal(act(start, { kind: "play" }, 0).energy, 70);
   assert.equal(act(start, { kind: "pet" }, 0).energy, 85);
   assert.throws(() => act({ ...start, energy: 14 }, { kind: "play" }, 0), /устал/);
+});
+
+test("legacy saves keep their pet, sleep and stats when the collection is added", () => {
+  const saved = { name: "Бублик", coat: "otter", fullness: 53, mood: 12, energy: 44, sleeping: true, updatedAt: 123 };
+  assert.deepEqual(rpcContract.get.output.parse(saved), { ...saved, collection: [], reaction: "" });
+  const { coat, ...firstVersion } = saved;
+  assert.equal(rpcContract.get.output.parse(firstVersion).coat, "ginger");
+});
+
+test("each dig turns up a new keepsake, even without energy; a full pot stays complete", () => {
+  let pet = { ...initialKitten(0), energy: 0 };
+  const dig = rpcContract.care.input.parse({ kind: "dig" });
+  for (let count = 0; count < treasureIds.length; count++) {
+    const next = rpcContract.care.output.parse(act(pet, dig, 0));
+    const latest = next.collection.at(-1);
+    assert.deepEqual(next.collection, [...pet.collection, latest]);
+    assert.ok(!pet.collection.includes(latest));
+    assert.ok(next.reaction.includes(treasures[latest].name));
+    pet = next;
+  }
+  const full = act(pet, dig, 0);
+  assert.deepEqual(full.collection, pet.collection);
+  assert.notEqual(full.reaction, pet.reaction);
+  assert.deepEqual(settle(full, 100 * hour).collection, pet.collection);
+  assert.throws(() => act({ ...full, sleeping: true }, dig, 0), /спит/);
+});
+
+test("cats and otters answer care in their own voices", () => {
+  const cat = initialKitten(0);
+  const otter = { ...cat, coat: "otter" };
+  for (const action of ["feed", "play", "pet", "sleep", "wake", "rename"]) {
+    const input = action === "rename" ? { kind: action, name: "Бублик" } : { kind: action };
+    const reply = act(cat, input, 0).reaction;
+    const otherReply = act(otter, input, 0).reaction;
+    assert.ok(reply && otherReply);
+    assert.notEqual(reply, otherReply);
+    if (["feed", "play", "pet"].includes(action)) {
+      assert.notEqual(act({ ...cat, reaction: reply }, input, 0).reaction, reply);
+      assert.notEqual(act({ ...otter, reaction: otherReply }, input, 0).reaction, otherReply);
+    }
+  }
 });
