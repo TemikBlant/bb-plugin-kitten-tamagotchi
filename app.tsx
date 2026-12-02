@@ -7,7 +7,7 @@ import "./walker.css";
 
 const button = "rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
 const overlayKey = "kitten-tamagotchi:overlay";
-const coatLabels: Record<Coat, string> = { ginger: "Рыжий", "black-white": "Чёрно-белый" };
+const coatLabels: Record<Coat, string> = { ginger: "Рыжий котёнок", "black-white": "Чёрно-белый котёнок", otter: "Выдра" };
 
 function useOverlayVisibility() {
   const [visible, setVisible] = useState(() => localStorage.getItem(overlayKey) !== "hidden");
@@ -25,7 +25,26 @@ function useOverlayVisibility() {
 }
 
 function Portrait({ sleeping, happy, coat }: { sleeping: boolean; happy: boolean; coat: Coat }) {
-  return <svg data-kitten-coat={coat} viewBox="0 0 300 210" role="img" aria-label={`${coatLabels[coat]} котёнок${sleeping ? " спит" : ""}`} className="mx-auto block w-full max-w-[300px]">
+  const label = `${coatLabels[coat]}${sleeping ? " спит" : ""}`;
+  const className = "mx-auto block w-full max-w-[300px]";
+  if (coat === "otter") return <svg viewBox="0 0 300 210" role="img" aria-label={label} className={className}>
+    <ellipse cx="150" cy="183" rx="99" ry="13" fill="#805537" opacity=".15" />
+    <path d="M183 150q33 28 68-2-4 28-34 34-24 4-47-10Z" fill="#79553e" />
+    <ellipse cx="150" cy="143" rx="49" ry="43" fill="#94694e" />
+    <ellipse cx="150" cy="143" rx="31" ry="34" fill="#dcb997" />
+    <circle cx="101" cy="66" r="16" fill="#79553e" /><circle cx="199" cy="66" r="16" fill="#79553e" />
+    <circle cx="101" cy="66" r="9" fill="#c7957b" /><circle cx="199" cy="66" r="9" fill="#c7957b" />
+    <ellipse cx="150" cy="90" rx="58" ry="45" fill="#a67857" />
+    <ellipse cx="150" cy="107" rx="39" ry="24" fill="#f0d7b6" />
+    {sleeping || happy ? <path d={sleeping ? "M118 84q6 8 13 0m38 0q7 8 13 0" : "M118 87q6-10 13 0m38 0q7-10 13 0"} fill="none" stroke="#392820" strokeWidth="3" strokeLinecap="round" /> : <>
+      <ellipse cx="125" cy="84" rx="4.5" ry="6" fill="#392820" /><ellipse cx="175" cy="84" rx="4.5" ry="6" fill="#392820" />
+    </>}
+    <path d="M141 96q9-6 18 0-3 9-9 9t-9-9Z" fill="#392820" />
+    <path d="M150 103v6m-11 0q5 7 11 0 6 7 11 0m-34-4-22-5m21 12-22 2m69-9 22-5m-21 12 22 2" fill="none" stroke="#79553e" strokeWidth="2" strokeLinecap="round" />
+    <ellipse cx="118" cy="171" rx="22" ry="12" fill="#79553e" /><ellipse cx="182" cy="171" rx="22" ry="12" fill="#79553e" />
+    {sleeping && <text x="216" y="52" fill="#805537" fontSize="20" fontWeight="600">z Z</text>}
+  </svg>;
+  return <svg data-kitten-coat={coat} viewBox="0 0 300 210" role="img" aria-label={label} className={className}>
     <ellipse cx="150" cy="183" rx="99" ry="13" fill="#805537" opacity=".15" />
     <path d="M181 164c31 14 61-6 55-30" fill="none" stroke="var(--kitten-tail-color, #bd6a42)" strokeWidth="16" strokeLinecap="round" />
     <ellipse cx="150" cy="151" rx="66" ry="37" fill="var(--kitten-fur, #e9965d)" />
@@ -79,19 +98,19 @@ function KittenPage() {
   }
 
   const current = kitten ? settle(kitten, now) : undefined;
-  const status = current?.sleeping ? "Спит и набирается сил" : !current ? "" : current.fullness < 35 ? "Проголодался" : current.energy < 25 ? "Хочет спать" : current.mood < 40 ? "Хочет внимания" : "Доволен жизнью";
+  const status = current?.sleeping ? "Спит и набирается сил" : !current ? "" : current.fullness < 35 ? "Хочет есть" : current.energy < 25 ? "Хочет спать" : current.mood < 40 ? "Хочет внимания" : "Всё хорошо";
 
   return <div className="h-full overflow-auto px-4 py-8">
     <main className="mx-auto w-full max-w-lg">
       {!current ? <div role="status" className="space-y-2">
-        <p>{error || "Котёнок просыпается…"}</p>
+        <p>{error || "Питомец просыпается…"}</p>
         {error && <button className={button} onClick={() => { setError(""); setReload((count) => count + 1); }}>Попробовать снова</button>}
       </div> : <div className="space-y-4 overflow-hidden rounded-2xl border border-border bg-card p-4 sm:p-6">
         <div className="rounded-xl bg-[#fae3cb] p-3">
           <Portrait sleeping={current.sleeping} happy={current.mood >= 85} coat={current.coat} />
         </div>
         <fieldset className="space-y-1" disabled={pending}>
-          <legend className="text-sm">Окрас</legend>
+          <legend className="text-sm">Внешность</legend>
           <div className="flex flex-wrap gap-2">{coats.map((coat) => <button key={coat} type="button"
             className={`${button} aria-pressed:border-primary`} aria-pressed={current.coat === coat} disabled={current.coat === coat}
             onClick={() => void care({ kind: "change-coat", coat })}>{coatLabels[coat]}</button>)}</div>
@@ -102,7 +121,7 @@ function KittenPage() {
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={overlay.visible} onChange={(event) => overlay.show(event.target.checked)} /> Показывать поверх BB</label>
         {draftName !== undefined && <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void care({ kind: "rename", name: draftName }); }}>
-          <input aria-label="Имя котёнка" autoFocus className="min-w-24 flex-1 rounded-lg border border-border bg-background px-2" required maxLength={24} value={draftName} onChange={(event) => setDraftName(event.target.value)} />
+          <input aria-label="Имя питомца" autoFocus className="min-w-24 flex-1 rounded-lg border border-border bg-background px-2" required maxLength={24} value={draftName} onChange={(event) => setDraftName(event.target.value)} />
           <button className={button} disabled={pending || !draftName.trim()}>Сохранить</button>
           <button type="button" className={button} disabled={pending} onClick={() => setDraftName(undefined)}>Отмена</button>
         </form>}
@@ -119,7 +138,7 @@ function KittenPage() {
           <button className={button} disabled={pending} onClick={() => void care({ kind: current.sleeping ? "wake" : "sleep" })}>{current.sleeping ? "Разбудить" : "Уложить спать"}</button>
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <p className="text-xs text-muted-foreground">Показатели меняются со временем. Даже после долгого перерыва котёнок будет тебя ждать.</p>
+        <p className="text-xs text-muted-foreground">Показатели меняются со временем. Даже после долгого перерыва питомец будет тебя ждать.</p>
       </div>}
     </main>
   </div>;
@@ -149,7 +168,17 @@ function KittenOverlay() {
   if (kitten.sleeping) return <div aria-hidden="true" className="kitten-nap"><Portrait sleeping happy={false} coat={kitten.coat} /></div>;
 
   return <div ref={walker} aria-hidden="true" className="kitten-walk">
-    <svg data-kitten-coat={kitten.coat} className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none">
+    {kitten.coat === "otter" ? <svg className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none">
+      <path className="kitten-tail" d="M32 34Q14 39 3 28q4 15 27 16Z" fill="#79553e" />
+      <path className="kitten-leg kitten-leg-alt" d="M37 42 39 53h6m20-11 2 11h6" stroke="#79553e" strokeWidth="5" strokeLinecap="round" />
+      <ellipse cx="49" cy="37" rx="26" ry="12" fill="#94694e" />
+      <path className="kitten-leg" d="M31 43 34 54h7m18-11 4 11h7" stroke="#a67857" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="66" cy="24" r="6" fill="#79553e" /><circle cx="66" cy="24" r="3" fill="#c7957b" />
+      <ellipse cx="75" cy="33" rx="15" ry="12" fill="#a67857" />
+      <ellipse cx="83" cy="37" rx="9" ry="6" fill="#f0d7b6" />
+      <path d="M79 31v1m10 3h2" stroke="#392820" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="m84 38 7 1m-8 1 7 2" stroke="#79553e" strokeLinecap="round" />
+    </svg> : <svg data-kitten-coat={kitten.coat} className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none">
       <path className="kitten-tail" d="M25 35C8 36 7 22 13 14" stroke="var(--kitten-tail-color, #b45b35)" strokeWidth="6" strokeLinecap="round" />
       <path className="kitten-leg kitten-leg-alt" d="M35 42 39 53 46 53M63 42 67 53 74 53" stroke="var(--kitten-light, #bc6c43)" strokeWidth="5" strokeLinecap="round" />
       <ellipse cx="47" cy="35" rx="25" ry="13" fill="var(--kitten-fur, #e9965d)" stroke="var(--kitten-outline, #884a32)" strokeWidth="1.5" />
@@ -159,7 +188,7 @@ function KittenOverlay() {
       {kitten.coat === "black-white" ? <path d="M68 41q9 0 14-7l4 4q-3 9-18 7Z" fill="#f7f6f1" /> : <path d="m61 32 5 1m-28-9 4 7m3-8 5 8" stroke="#bd6a42" strokeWidth="2.5" strokeLinecap="round" />}
       <path d="M75 36v1m9 2h3" stroke="var(--kitten-eyes, #593627)" strokeWidth="2.5" strokeLinecap="round" />
       <path d="m82 41 3 1m-4 1 4 2" stroke="#996b56" strokeWidth="1" strokeLinecap="round" />
-    </svg>
+    </svg>}
   </div>;
 }
 

@@ -1,4 +1,4 @@
-export const coats = ["ginger", "black-white"] as const;
+export const coats = ["ginger", "black-white", "otter"] as const;
 export type Coat = typeof coats[number];
 
 export type Kitten = {
@@ -38,9 +38,9 @@ export function act(kitten: Kitten, action: Action, now: number): Kitten {
   if (action.kind === "change-coat") return { ...next, coat: action.coat };
   if (action.kind === "sleep") return { ...next, sleeping: true };
   if (action.kind === "wake") return { ...next, sleeping: false };
-  if (next.sleeping) throw new Error("Котёнок спит. Сначала разбуди его.");
+  if (next.sleeping) throw new Error("Питомец спит. Сначала разбуди его.");
   if (action.kind === "feed") return { ...next, fullness: clamp(next.fullness + 26) };
   if (action.kind === "pet") return { ...next, mood: clamp(next.mood + 12) };
-  if (next.energy < 15) throw new Error("Котёнок устал. Дай ему поспать.");
+  if (next.energy < 15) throw new Error("Питомец устал. Дай ему поспать.");
   return { ...next, mood: clamp(next.mood + 24), fullness: clamp(next.fullness - 8), energy: clamp(next.energy - 15) };
 }
