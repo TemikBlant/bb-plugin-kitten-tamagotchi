@@ -356,7 +356,10 @@ function RestingPet({ coat }: { coat: Coat }) {
           <path d="M25 42q5-8 16-6 13 3 23-5 7 11 1 18-8 7-25 5-19-.5-15-12Z" fill={fur} />
           <path d="M30 40q7-6 18-2 8 2 14-3 4 7-7 11-14 3-25-6Z" fill={light} />
           <path d="M28 45q-6-5-6-10m11 7q-4-4-4-9" stroke={paw} strokeWidth="5" />
-          <g transform="translate(66 37) rotate(16) scale(.93)">{face(true)}</g>
+          <g transform="translate(66 37) rotate(16) scale(.93)">
+            <g className="kitten-otter-sleep-face">{face(true)}</g>
+            <g className="kitten-otter-tickle-face">{face()}</g>
+          </g>
           <path d="m44 39 5 3m5-4-4 4" stroke={paw} strokeWidth="4.7" />
         </> : <>
           <ellipse cx="47" cy="40" rx="26" ry="14" fill={fur} />
@@ -365,7 +368,7 @@ function RestingPet({ coat }: { coat: Coat }) {
           <path d="m52 48 5-3" stroke={light} strokeWidth="6" />
         </>}
       </g>
-      <path d="M72 22h4l-4 4h4m2-13h6l-6 6h6" stroke="#718485" strokeWidth="1.8" />
+      <path className="kitten-sleep-sign" d="M72 22h4l-4 4h4m2-13h6l-6 6h6" stroke="#718485" strokeWidth="1.8" />
     </g>
     <g className="kitten-rest-hang">
       <g className="kitten-rest-swing">

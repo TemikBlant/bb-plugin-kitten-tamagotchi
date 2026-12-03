@@ -97,11 +97,23 @@
 .kitten-walk[data-rest]:not([data-rest="stretch"]) .kitten-walk-body { visibility: hidden; }
 .kitten-walk[data-rest] .kitten-walk-water { display: none; }
 .kitten-walk[data-rest]:not([data-rest="stretch"]) .kitten-rest { display: block; }
-.kitten-walk:is([data-rest="sit"], [data-rest="hello"]) .kitten-rest-sit,
-.kitten-walk[data-rest="doze"] .kitten-rest-doze,
+.kitten-walk:is([data-rest="sit"], [data-rest="hello"], [data-rest="stroke"]) .kitten-rest-sit,
+.kitten-walk:is([data-rest="doze"], [data-rest="edge-doze"], [data-rest="tickle"]) .kitten-rest-doze,
 .kitten-walk[data-rest="hang"] .kitten-rest-hang { display: inline; }
 
+.kitten-otter-tickle-face { display: none; }
+.kitten-walk[data-rest="tickle"] .kitten-otter-tickle-face { display: inline; }
+.kitten-walk[data-rest="tickle"] :is(.kitten-otter-sleep-face, .kitten-sleep-sign) { display: none; }
+
 @media (prefers-reduced-motion: no-preference) {
+  .kitten-walk[data-rest="stroke"] .kitten-rest-face {
+    transform-origin: 0 7px;
+    animation: kitten-lean-into-pet 1.5s ease-in-out both;
+  }
+  .kitten-walk[data-rest="tickle"] .kitten-rest-breath {
+    transform-origin: 48px 52px;
+    animation: kitten-otter-laugh .26s ease-in-out 5 alternate;
+  }
   .kitten-walk[data-rest="hello"] .kitten-rest-face {
     transform-origin: 0 7px;
     animation: kitten-nod .9s ease-in-out both;
@@ -120,7 +132,7 @@
     transform-origin: 49px 40px;
     animation: kitten-roll-stone 3.8s ease-in-out infinite;
   }
-  .kitten-walk[data-rest="doze"] .kitten-rest-breath {
+  .kitten-walk:is([data-rest="doze"], [data-rest="edge-doze"]) .kitten-rest-breath {
     transform-origin: 48px 54px;
     animation: kitten-breathe 2.8s ease-in-out infinite;
   }
@@ -128,6 +140,13 @@
     transform-origin: 48px 54px;
     animation: kitten-dangle 2s ease-in-out infinite alternate;
   }
+}
+@keyframes kitten-lean-into-pet {
+  42%, 65% { transform: translate(-2px, 1px) rotate(-13deg); }
+}
+@keyframes kitten-otter-laugh {
+  from { transform: translateX(-2px) rotate(-6deg); }
+  to { transform: translateX(2px) rotate(7deg); }
 }
 @keyframes kitten-nod {
   30% { transform: rotate(-9deg) translateY(-2px); }
@@ -208,7 +227,9 @@
   content: attr(data-sniff);
 }
 .kitten-walk[data-rest="hello"]::after { content: attr(data-hello); }
-.kitten-walk:is([data-rest="hello"], [data-parked]:not([data-rest]))::after {
+.kitten-walk[data-rest="stroke"]::after { content: "ещё!"; }
+.kitten-walk[data-rest="tickle"]::after { content: "хи-хи!"; }
+.kitten-walk:is([data-rest="hello"], [data-rest="stroke"], [data-rest="tickle"], [data-parked]:not([data-rest]))::after {
   position: absolute;
   right: 0;
   bottom: 76%;

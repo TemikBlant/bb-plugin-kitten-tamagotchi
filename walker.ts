@@ -101,7 +101,42 @@ const rests = [
   { pose: "hang", duration: 1800 },
   { pose: "doze", duration: 4400 },
 ] as const;
-type RestPose = typeof rests[number]["pose"] | "hello" | "stretch";
+type RestPose = typeof rests[number]["pose"] | "hello" | "stretch" | "stroke" | "tickle" | "edge-doze";
+
+type PointerSample = { x: number; y: number; time: number };
+type OtterArea = "back" | "belly" | "sleep";
+type PointerTrail = {
+  area: OtterArea;
+  start: PointerSample;
+  last: PointerSample;
+  dx: number;
+  dy: number;
+  distance: number;
+  turns: number;
+};
+
+export function otterGesture(trail: PointerTrail | undefined, point: PointerSample, area: OtterArea) {
+  if (!trail || trail.area !== area || point.time - trail.last.time > 220 || point.time - trail.start.time > 950) {
+    return { trail: { area, start: point, last: point, dx: 0, dy: 0, distance: 0, turns: 0 } };
+  }
+  const dx = point.x - trail.last.x;
+  const dy = point.y - trail.last.y;
+  const step = Math.hypot(dx, dy);
+  if (step < 3) return { trail };
+  const time = point.time - trail.start.time;
+  const distance = trail.distance + step;
+  const reversed = dx * trail.dx + dy * trail.dy < -0.5 * step * Math.hypot(trail.dx, trail.dy);
+  const turns = trail.turns + Number(reversed);
+  const updated = { ...trail, last: point, dx, dy, distance, turns };
+
+  if (area === "sleep" && time >= 200 && turns >= 2 && distance >= 22) return { reaction: "stretch" } as const;
+  if (area === "belly" && time <= 680 && turns >= 2 && distance >= 38 && distance / time >= 0.1) {
+    return { reaction: "tickle" } as const;
+  }
+  if (area === "back" && time >= 260 && turns === 0 && distance >= 23 && distance / time <= 0.18 &&
+      Math.abs(point.x - trail.start.x) >= 20) return { reaction: "stroke" } as const;
+  return { trail: updated };
+}
 
 export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: WalkerKind, sleeping = false): () => void {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -134,6 +169,16 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Walker
   let restIndex = 0;
   let nextRestAt = 0;
   let nextHelloAt = 0;
+  let nextGestureAt = 0;
+  let pointerTrail: PointerTrail | undefined;
+  let goingToNap = false;
+  let corner: Lane | undefined;
+
+  function napCorner(): Lane {
+    const edge = innerWidth - 57;
+    return { left: edge, right: edge, y: Math.max(44, innerHeight - 80),
+      block: wrapper, pane: wrapper, ceiling: 44, surface: "window" };
+  }
 
   function endRest() {
     window.clearTimeout(restTimer);
@@ -147,18 +192,41 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Walker
     wrapper.dataset.rest = pose;
     restTimer = window.setTimeout(() => {
       endRest();
-      if (pose === "doze" && !document.hidden && !reduced.matches) beginRest("stretch", 850);
+      if ((pose === "doze" || pose === "edge-doze") && !document.hidden && !reduced.matches) beginRest("stretch", 850);
       refresh();
     }, duration);
   }
 
-  function greet(event: PointerEvent) {
-    if (sleeping || !lane || reduced.matches || rest || crossing || destination || callTarget || event.buttons ||
-        (event.pointerType !== "mouse" && event.pointerType !== "pen")) return;
-    if (Math.abs(event.clientX - x) > 46 || Math.abs(event.clientY - (y - 19)) > 25) return;
-    const time = performance.now();
-    if (time < nextHelloAt) return;
-    nextHelloAt = time + 9000;
+  function pointerMoved(event: PointerEvent) {
+    if (sleeping || !lane || reduced.matches || crossing || destination || callTarget || event.buttons ||
+        (event.pointerType !== "mouse" && event.pointerType !== "pen")) {
+      pointerTrail = undefined;
+      return;
+    }
+    const now = performance.now();
+    const dx = event.clientX - x;
+    const dy = event.clientY - y;
+    const napping = rest === "doze" || rest === "edge-doze";
+    if (kind === "otter" && now >= nextGestureAt && (!rest || rest === "sit" || rest === "hello" || napping) &&
+        Math.abs(dx) <= (napping ? 48 : 34) && dy >= -42 && dy <= (napping ? 12 : 2)) {
+      const area = napping ? "sleep" : dy < -17 ? "back" : "belly";
+      const result = otterGesture(pointerTrail, { x: event.clientX, y: event.clientY, time: now }, area);
+      pointerTrail = result.trail;
+      if (result.reaction) {
+        endRest();
+        nextGestureAt = now + 2250;
+        if (napping) {
+          nextPanelAt = 0;
+          nextRestAt = now + 7000;
+        }
+        beginRest(result.reaction, result.reaction === "stretch" ? 850 : 1500);
+        refresh();
+      }
+      return;
+    }
+    pointerTrail = undefined;
+    if (rest || now < nextHelloAt || Math.abs(dx) > 46 || Math.abs(dy + 19) > 25) return;
+    nextHelloAt = now + 9000;
     beginRest("hello", 1400);
   }
 
@@ -173,6 +241,11 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Walker
   function reposition() {
     const elements = new Set<Element>();
     const next = sleeping && reduced.matches ? [] : visibleLanes(reduced.matches, elements);
+    if (corner) {
+      corner = next.length && !reduced.matches ? napCorner() : undefined;
+      if (corner) next.push(corner);
+      else goingToNap = false;
+    }
     for (const element of observed) if (!elements.has(element)) sizes.unobserve(element);
     for (const element of elements) if (!observed.has(element)) sizes.observe(element);
     observed = elements;
@@ -192,7 +265,10 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Walker
     const openPanes = new Set(next.map((item) => item.pane));
     for (const pane of visits.keys()) if (!openPanes.has(pane)) visits.delete(pane);
     destination = sleeping || callTarget ? undefined : nearestFinding(next, x, y, active, destination?.finding);
-    if (destination || callTarget) panelTarget = undefined;
+    if (destination || callTarget) {
+      panelTarget = undefined;
+      goingToNap = false;
+    }
     if (!active || active.y !== lane?.y || active.left !== lane?.left || active.right !== lane?.right) traceAnimation?.cancel();
     if (rest && (!active || destination || (rest === "hang" && active.y + 48 > (active.floor ?? innerHeight)))) endRest();
     if (active) {
@@ -248,12 +324,18 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Walker
     let motion: Motion | undefined;
     if (lane) {
       if (!nextRestAt) nextRestAt = time + 5500;
-      if (!sleeping && !crossing && !destination && !panelTarget && !callTarget && !rest) {
+      if (!sleeping && !crossing && !destination && !panelTarget && !callTarget && !goingToNap && !rest) {
         if (time >= nextRestAt) {
           const planned = rests[restIndex++ % rests.length];
-          const roomToHang = lane.surface !== "window" && lane.y + 48 <= (lane.floor ?? innerHeight);
-          beginRest(planned.pose === "hang" && !roomToHang ? "sit" : planned.pose, planned.duration);
-          nextRestAt = time + planned.duration + 7000;
+          if (kind === "otter" && restIndex % (rests.length * 2) === 0 && lane.block !== wrapper) {
+            corner = napCorner();
+            goingToNap = true;
+            nextRestAt = time + 7000;
+          } else {
+            const roomToHang = lane.surface !== "window" && lane.y + 48 <= (lane.floor ?? innerHeight);
+            beginRest(planned.pose === "hang" && !roomToHang ? "sit" : planned.pose, planned.duration);
+            nextRestAt = time + planned.duration + 7000;
+          }
         } else if (time >= nextPanelAt) {
           panelTarget = nextPanel(lanes, lane, x, visits);
           nextPanelAt = time + 4200;
@@ -277,6 +359,14 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Walker
           }
           direction = x < (lane.left + lane.right) / 2 ? 1 : -1;
           nextTrickAt = time + 2200;
+          if (lane.block === wrapper && goingToNap) {
+            goingToNap = false;
+            nextRestAt = time + 31_000;
+            beginRest("edge-doze", 24_000);
+          } else if (lane.block !== wrapper && !goingToNap && corner) {
+            corner = undefined;
+            lanes = lanes.filter((item) => item.block !== wrapper);
+          }
           traceAnimation?.cancel();
           trace.style.transform = `translate(${x - 21}px, ${y - 2}px)`;
           traceAnimation = trace.animate([{ opacity: 0.6 }, { opacity: 0 }], { duration: 850, easing: "ease-out" });
@@ -293,7 +383,7 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Walker
         }
         y = lane.y;
       } else {
-        const targetLane = callTarget ?? destination ?? panelTarget;
+        const targetLane = callTarget ?? destination ?? (goingToNap ? corner : panelTarget);
         const goal = targetLane ? (targetLane.left + targetLane.right) / 2 : direction > 0 ? lane.right : lane.left;
         const takeoff = Math.max(lane.left, Math.min(lane.right, goal));
         const nextX = stepToward(x, takeoff, elapsed * 0.08);
@@ -342,6 +432,9 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Walker
     previous = undefined;
     destination = undefined;
     panelTarget = undefined;
+    corner = undefined;
+    goingToNap = false;
+    pointerTrail = undefined;
     callPending = false;
     callTarget = undefined;
     calledBy = null;
@@ -371,7 +464,7 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Walker
     attributes: true, attributeFilter: ["class", "style", "hidden", "inert", "aria-hidden", "aria-expanded", "aria-modal", "role", "data-state",
       "data-panel-size", "data-collapsed", "data-sidebar-thread-id", "data-timeline-row-id", "data-kitten-finding", "open"] });
   window.addEventListener(callPetEvent, callPet);
-  window.addEventListener("pointermove", greet, { capture: true, passive: true });
+  window.addEventListener("pointermove", pointerMoved, { capture: true, passive: true });
   window.addEventListener("scroll", refresh, { capture: true, passive: true });
   window.addEventListener("resize", refresh, { passive: true });
   reduced.addEventListener("change", syncMotion);
@@ -382,7 +475,7 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Walker
     changes.disconnect();
     sizes.disconnect();
     window.removeEventListener(callPetEvent, callPet);
-    window.removeEventListener("pointermove", greet, true);
+    window.removeEventListener("pointermove", pointerMoved, true);
     window.removeEventListener("scroll", refresh, true);
     window.removeEventListener("resize", refresh);
     reduced.removeEventListener("change", syncMotion);
