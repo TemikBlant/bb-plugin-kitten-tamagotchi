@@ -94,14 +94,24 @@
   overflow: visible;
 }
 .kitten-rest > g { display: none; }
-.kitten-walk[data-rest] .kitten-walk-body { visibility: hidden; }
+.kitten-walk[data-rest]:not([data-rest="stretch"]) .kitten-walk-body { visibility: hidden; }
 .kitten-walk[data-rest] .kitten-walk-water { display: none; }
-.kitten-walk[data-rest] .kitten-rest { display: block; }
-.kitten-walk[data-rest="sit"] .kitten-rest-sit,
+.kitten-walk[data-rest]:not([data-rest="stretch"]) .kitten-rest { display: block; }
+.kitten-walk:is([data-rest="sit"], [data-rest="hello"]) .kitten-rest-sit,
 .kitten-walk[data-rest="doze"] .kitten-rest-doze,
 .kitten-walk[data-rest="hang"] .kitten-rest-hang { display: inline; }
 
 @media (prefers-reduced-motion: no-preference) {
+  .kitten-walk[data-rest="hello"] .kitten-rest-face {
+    transform-origin: 0 7px;
+    animation: kitten-nod .9s ease-in-out both;
+  }
+  .kitten-walk[data-rest="hello"] .kitten-pocket-stone {
+    transform-origin: 49px 40px;
+    animation: kitten-show-stone .92s ease-in-out both;
+  }
+  .kitten-walk[data-rest="stretch"] .kitten-walk-sprite { animation: kitten-stretch-paws .85s ease-in-out both; }
+  .kitten-walk[data-pet="otter"][data-rest="stretch"] .kitten-walk-sprite { animation-name: kitten-wiggle; }
   .kitten-walk[data-rest="sit"] .kitten-curl-tail {
     transform-origin: 34px 38px;
     animation: kitten-wrap-tail 3.2s ease-in-out infinite;
@@ -118,6 +128,22 @@
     transform-origin: 48px 54px;
     animation: kitten-dangle 2s ease-in-out infinite alternate;
   }
+}
+@keyframes kitten-nod {
+  30% { transform: rotate(-9deg) translateY(-2px); }
+  65% { transform: rotate(4deg); }
+}
+@keyframes kitten-show-stone {
+  28%, 48% { transform: translateY(-4px) rotate(9deg); }
+}
+@keyframes kitten-stretch-paws {
+  46% { transform: scale(1.13, .72) skewX(-5deg); }
+  79% { transform: scale(.98, 1.07); }
+}
+@keyframes kitten-wiggle {
+  29% { transform: rotate(-10deg) scale(1.07, .90); }
+  59% { transform: rotate(7deg) scale(1.04, .94); }
+  82% { transform: rotate(-4deg); }
 }
 @keyframes kitten-wrap-tail { 45% { transform: rotate(-5deg); } }
 @keyframes kitten-roll-stone { 40% { transform: translateY(-2px) rotate(9deg); } 62% { transform: translateY(-2px) rotate(-5deg); } }
@@ -180,6 +206,9 @@
 
 .kitten-walk[data-parked]:not([data-rest])::after {
   content: attr(data-sniff);
+}
+.kitten-walk[data-rest="hello"]::after { content: attr(data-hello); }
+.kitten-walk:is([data-rest="hello"], [data-parked]:not([data-rest]))::after {
   position: absolute;
   right: 0;
   bottom: 76%;
@@ -198,7 +227,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .kitten-finding[data-kitten-finding][data-kitten-marked] > summary::before { animation: none; }
-  .kitten-walk[data-parked]:not([data-rest])::after { display: none; }
+  .kitten-walk:is([data-rest="hello"], [data-parked]:not([data-rest]))::after { display: none; }
 }
 
 @keyframes kitten-drop { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -211,4 +240,19 @@
   --kitten-outline: #17171b;
   --kitten-light: #f7f6f1;
   --kitten-eyes: #eee3a1;
+}
+
+.kitten-landing-trace {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 42px;
+  height: 17px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 39;
+  color: #96674e;
+  filter: drop-shadow(0 1px 0 #fceacc);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kitten-landing-trace { display: none; }
 }

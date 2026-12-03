@@ -14,14 +14,15 @@ const secondary = "aside[data-surface-tone]";
 const mainPane = "[data-split-pane-id], [data-pane-content], [data-app-content-shell], main";
 const paneSelector = [sidebar, secondary, mainPane].join(", ");
 const modalSelector = 'dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"], [role="dialog"][data-state="open"]';
-const overlaySelector = ".kitten-walk, .kitten-nap";
+const overlaySelector = ".kitten-walk, .kitten-landing-trace";
+export const composerShelfSelector = "[data-app-composer]";
 const hiddenSelector = '[hidden], [inert], [aria-hidden="true"]';
 
 // Текст названий тредов и вкладок нам не нужен. BB даёт им собственные атрибуты.
 const shelfSelector = [
   "[data-sidebar-thread-id]", '[data-sidebar="group-label"]', '[data-sidebar="footer"]',
   '[data-sidebar-navigation-placement="list"] :is(button, a)',
-  "[data-app-composer]", "[data-new-thread-footer]", "header",
+  composerShelfSelector, "[data-new-thread-footer]", "header",
   '[data-testid="thread-secondary-panel-top-chrome"]',
   "h1", "h2", "h3", '[role="toolbar"]', '[role="tablist"]',
   secondary + ' [role="treeitem"]', secondary + " dt",

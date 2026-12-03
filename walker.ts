@@ -1,9 +1,11 @@
-import { layoutChanged, visibleLanes, type Lane } from "./surfaces.ts";
+import { composerShelfSelector, layoutChanged, visibleLanes, type Lane } from "./surfaces.ts";
 export { laneFromBounds, type Lane, type Bounds } from "./surfaces.ts";
 
 export function stepToward(x: number, target: number, maxStep: number) {
   return Math.abs(target - x) <= maxStep ? target : x + Math.sign(target - x) * maxStep;
 }
+
+export const callPetEvent = "kitten-tamagotchi:call-to-composer";
 
 type WalkerKind = "cat" | "otter";
 type Landing = { lane: Lane; x: number };
@@ -99,9 +101,9 @@ const rests = [
   { pose: "hang", duration: 1800 },
   { pose: "doze", duration: 4400 },
 ] as const;
-type RestPose = typeof rests[number]["pose"];
+type RestPose = typeof rests[number]["pose"] | "hello" | "stretch";
 
-export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false): () => void {
+export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: WalkerKind, sleeping = false): () => void {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let lanes: Lane[] = [];
   let lane: Lane | undefined;
@@ -121,18 +123,51 @@ export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false
   let destination: Lane | undefined;
   let parked = false;
   let panelTarget: Lane | undefined;
+  let callPending = false;
+  let calledBy: Element | null = null;
+  let callTarget: Lane | undefined;
+  let traceAnimation: Animation | undefined;
   let nextPanelAt = 0;
   const visits = new Map<Lane["pane"], number>();
   let rest: RestPose | undefined;
   let restTimer: number | undefined;
   let restIndex = 0;
   let nextRestAt = 0;
+  let nextHelloAt = 0;
 
   function endRest() {
     window.clearTimeout(restTimer);
     restTimer = undefined;
     rest = undefined;
     delete wrapper.dataset.rest;
+  }
+
+  function beginRest(pose: RestPose, duration: number) {
+    rest = pose;
+    wrapper.dataset.rest = pose;
+    restTimer = window.setTimeout(() => {
+      endRest();
+      if (pose === "doze" && !document.hidden && !reduced.matches) beginRest("stretch", 850);
+      refresh();
+    }, duration);
+  }
+
+  function greet(event: PointerEvent) {
+    if (sleeping || !lane || reduced.matches || rest || crossing || destination || callTarget || event.buttons ||
+        (event.pointerType !== "mouse" && event.pointerType !== "pen")) return;
+    if (Math.abs(event.clientX - x) > 46 || Math.abs(event.clientY - (y - 19)) > 25) return;
+    const time = performance.now();
+    if (time < nextHelloAt) return;
+    nextHelloAt = time + 9000;
+    beginRest("hello", 1400);
+  }
+
+  function callPet() {
+    if (sleeping || reduced.matches || document.hidden) return;
+    callPending = true;
+    calledBy = document.activeElement?.closest(composerShelfSelector) ?? null;
+    endRest();
+    refresh();
   }
 
   function reposition() {
@@ -147,10 +182,18 @@ export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false
     previous = previous && same(previous);
     panelTarget = panelTarget && same(panelTarget);
     lanes = next;
+    const distance = (item: Lane) => Math.hypot(item.y - y, Math.max(item.left - x, x - item.right, 0));
+    if (callPending) {
+      const composers = next.filter((item) => item.block?.matches(composerShelfSelector));
+      callTarget = composers.find((item) => item.block === calledBy)
+        ?? composers.reduce<Lane | undefined>((best, item) => !best || distance(item) < distance(best) ? item : best, undefined);
+      callPending = Boolean(callTarget);
+    }
     const openPanes = new Set(next.map((item) => item.pane));
     for (const pane of visits.keys()) if (!openPanes.has(pane)) visits.delete(pane);
-    destination = sleeping ? undefined : nearestFinding(next, x, y, active, destination?.finding);
-    if (destination) panelTarget = undefined;
+    destination = sleeping || callTarget ? undefined : nearestFinding(next, x, y, active, destination?.finding);
+    if (destination || callTarget) panelTarget = undefined;
+    if (!active || active.y !== lane?.y || active.left !== lane?.left || active.right !== lane?.right) traceAnimation?.cancel();
     if (rest && (!active || destination || (rest === "hang" && active.y + 48 > (active.floor ?? innerHeight)))) endRest();
     if (active) {
       const landing = crossing && same(crossing.lane);
@@ -168,7 +211,6 @@ export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false
     }
     crossing = undefined;
     parked = false;
-    const distance = (item: Lane) => Math.hypot(item.y - y, Math.max(item.left - x, x - item.right, 0));
     lane = next.reduce<Lane | undefined>((best, item) => !best || distance(item) < distance(best) ? item : best, undefined);
     if (lane) {
       x = Math.max(lane.left, Math.min(lane.right, x));
@@ -206,13 +248,12 @@ export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false
     let motion: Motion | undefined;
     if (lane) {
       if (!nextRestAt) nextRestAt = time + 5500;
-      if (!sleeping && !crossing && !destination && !panelTarget && !rest) {
+      if (!sleeping && !crossing && !destination && !panelTarget && !callTarget && !rest) {
         if (time >= nextRestAt) {
           const planned = rests[restIndex++ % rests.length];
-          rest = planned.pose === "hang" && (lane.surface === "window" || lane.y + 48 > (lane.floor ?? innerHeight)) ? "sit" : planned.pose;
-          wrapper.dataset.rest = rest;
+          const roomToHang = lane.surface !== "window" && lane.y + 48 <= (lane.floor ?? innerHeight);
+          beginRest(planned.pose === "hang" && !roomToHang ? "sit" : planned.pose, planned.duration);
           nextRestAt = time + planned.duration + 7000;
-          restTimer = window.setTimeout(() => { endRest(); refresh(); }, planned.duration);
         } else if (time >= nextPanelAt) {
           panelTarget = nextPanel(lanes, lane, x, visits);
           nextPanelAt = time + 4200;
@@ -236,6 +277,9 @@ export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false
           }
           direction = x < (lane.left + lane.right) / 2 ? 1 : -1;
           nextTrickAt = time + 2200;
+          traceAnimation?.cancel();
+          trace.style.transform = `translate(${x - 21}px, ${y - 2}px)`;
+          traceAnimation = trace.animate([{ opacity: 0.6 }, { opacity: 0 }], { duration: 850, easing: "ease-out" });
           crossing = undefined;
         }
       } else if (destination && lane.finding === destination.finding) {
@@ -249,14 +293,19 @@ export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false
         }
         y = lane.y;
       } else {
-        const targetLane = destination ?? panelTarget;
+        const targetLane = callTarget ?? destination ?? panelTarget;
         const goal = targetLane ? (targetLane.left + targetLane.right) / 2 : direction > 0 ? lane.right : lane.left;
         const takeoff = Math.max(lane.left, Math.min(lane.right, goal));
         const nextX = stepToward(x, takeoff, elapsed * 0.08);
         if (nextX !== x) direction = Math.sign(nextX - x);
         x = nextX;
         y = lane.y;
-        if (x === takeoff) {
+        if (x === takeoff && callTarget === lane) {
+          callPending = false;
+          callTarget = undefined;
+          nextPanelAt = time + 4700;
+          beginRest("hello", 1600);
+        } else if (x === takeoff) {
           const target = targetLane
             ? { lane: targetLane, x: Math.max(targetLane.left, Math.min(targetLane.right, x)) }
             : time >= nextTrickAt ? nextLanding(lanes, lane, x, previous, kind) : undefined;
@@ -293,6 +342,10 @@ export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false
     previous = undefined;
     destination = undefined;
     panelTarget = undefined;
+    callPending = false;
+    callTarget = undefined;
+    calledBy = null;
+    traceAnimation?.cancel();
     visits.clear();
     nextPanelAt = 0;
     nextRestAt = 0;
@@ -317,6 +370,8 @@ export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false
   changes.observe(document.body, { childList: true, subtree: true, characterData: true,
     attributes: true, attributeFilter: ["class", "style", "hidden", "inert", "aria-hidden", "aria-expanded", "aria-modal", "role", "data-state",
       "data-panel-size", "data-collapsed", "data-sidebar-thread-id", "data-timeline-row-id", "data-kitten-finding", "open"] });
+  window.addEventListener(callPetEvent, callPet);
+  window.addEventListener("pointermove", greet, { capture: true, passive: true });
   window.addEventListener("scroll", refresh, { capture: true, passive: true });
   window.addEventListener("resize", refresh, { passive: true });
   reduced.addEventListener("change", syncMotion);
@@ -326,6 +381,8 @@ export function walk(wrapper: HTMLDivElement, kind: WalkerKind, sleeping = false
     stopMotion();
     changes.disconnect();
     sizes.disconnect();
+    window.removeEventListener(callPetEvent, callPet);
+    window.removeEventListener("pointermove", greet, true);
     window.removeEventListener("scroll", refresh, true);
     window.removeEventListener("resize", refresh);
     reduced.removeEventListener("change", syncMotion);

@@ -22,7 +22,8 @@ export type Kitten = {
   reaction: string;
 };
 
-export type Action = { kind: "feed" | "play" | "pet" | "sleep" | "wake" | "dig" }
+export type Action = { kind: "feed" | "play" | "finish-window-game" | "pet" | "sleep" | "wake" | "dig" }
+  | { kind: "play-with-treasure"; treasure: TreasureId }
   | { kind: "rename"; name: string }
   | { kind: "change-coat"; coat: Coat };
 
@@ -31,12 +32,21 @@ const careReplies = {
     feed: ["Хрум. А второй завтрак будет?", "Миску можно оставить. Вдруг ещё пригодится."],
     pet: ["Мурчу так, что в горшке дрожит земля.", "Вот тут за ухом. Нет, второе ухо тоже моё."],
     play: ["Хвост пойман. Кусать было лишним.", "Я почти догнал солнечного зайца. Он на стену залез!"],
+    "finish-window-game": ["Три зайчика в лапах. Что значит «это свет»?", "Всех поймал. Один, кажется, опять на стене."],
   },
   otter: {
     feed: ["Обед на пузике. Столик тоже я.", "Крошка скатилась с пуза. Ныряю за десертом."],
     pet: ["Ещё за ушком. Камешек пока подержи.", "Лапы вверх. Так больше места для глажки."],
     play: ["Три кувырка и один непреднамеренный бульк.", "Поймал свой камешек! Кидал тоже я."],
+    "finish-window-game": ["Три пузырька. Последний лопнул прямо на носу.", "Все пузыри лопнули. Кроме одного на выдохе!"],
   },
+};
+
+const treasurePlay: Record<TreasureId, { cat: string; otter: string }> = {
+  pebble: { cat: "Скинул камешек. Проверил, что пол на месте.", otter: "Камешек, кувырок, камешек. Фокус удался!" },
+  keycap: { cat: "Нажал Esc. Почему до сих пор хочется есть?", otter: "Esc выбрался из горшка. Из лужи ещё предстоит." },
+  cap: { cat: "Примерил шапочку. Уши не согласились.", otter: "Жёлудевая шляпа стала лодочкой. Помещается один коготь." },
+  spring: { cat: "Пружинка удрала. Я уже сторожу щель под шкафом.", otter: "Пружинка прыгнула, я нырнула. Обе промахнулись." },
 };
 
 const hour = 3_600_000;
@@ -83,8 +93,14 @@ export function act(kitten: Kitten, action: Action, now: number): Kitten {
     const shout = otter ? "Бульк, смотри!" : "Мрр, гляди!";
     return { ...next, collection: [...next.collection, found], reaction: `${shout} ${treasures[found].name}!` };
   }
-  const replies = careReplies[otter ? "otter" : "cat"][action.kind];
-  const reaction = next.reaction === replies[0] ? replies[1] : replies[0];
+  const pet = otter ? "otter" : "cat";
+  if (action.kind === "play-with-treasure" && !next.collection.includes(action.treasure)) {
+    throw new Error("Сначала найди эту вещь в горшке.");
+  }
+  const replies = action.kind === "play-with-treasure"
+    ? [treasurePlay[action.treasure][pet]]
+    : careReplies[pet][action.kind];
+  const reaction = next.reaction === replies[0] ? replies[1] ?? replies[0] : replies[0];
   if (action.kind === "feed") return { ...next, fullness: clamp(next.fullness + 26), reaction };
   if (action.kind === "pet") return { ...next, mood: clamp(next.mood + 12), reaction };
   if (next.energy < 15) throw new Error("Питомец устал. Дай ему поспать.");

@@ -79,3 +79,31 @@ test("cats and otters answer care in their own voices", () => {
     }
   }
 });
+
+test("dug-up treasures become toys with the usual play cost and a different story for each pet", () => {
+  const cat = { ...initialKitten(0), collection: ["keycap", "spring"] };
+  const action = rpcContract.care.input.parse({ kind: "play-with-treasure", treasure: "keycap" });
+  const result = rpcContract.care.output.parse(act(cat, action, 0));
+  const ordinary = act(cat, { kind: "play" }, 0);
+  assert.deepEqual({ ...result, reaction: "" }, { ...ordinary, reaction: "" });
+  assert.match(result.reaction, /Esc/);
+  assert.notEqual(act({ ...cat, coat: "otter" }, action, 0).reaction, result.reaction);
+  assert.match(act(cat, { ...action, treasure: "spring" }, 0).reaction, /Пружинка/);
+  assert.throws(() => act(cat, { ...action, treasure: "pebble" }, 0), /найди/);
+  assert.throws(() => act({ ...cat, sleeping: true }, action, 0), /спит/);
+  assert.throws(() => act({ ...cat, energy: 14 }, action, 0), /устал/);
+});
+
+test("finishing the windowsill game counts as play and gives the right reply for each species", () => {
+  const cat = initialKitten(0);
+  const otter = { ...cat, coat: "otter" };
+  const action = rpcContract.care.input.parse({ kind: "finish-window-game" });
+  for (const [pet, reply] of [[cat, /зайчика/], [otter, /пузырька/]]) {
+    const ordinary = act(pet, { kind: "play" }, 0);
+    const result = act(pet, action, 0);
+    assert.deepEqual({ ...result, reaction: "" }, { ...ordinary, reaction: "" });
+    assert.match(result.reaction, reply);
+  }
+  assert.throws(() => act({ ...otter, sleeping: true }, action, 0), /спит/);
+  assert.throws(() => act({ ...cat, energy: 14 }, action, 0), /устал/);
+});

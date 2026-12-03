@@ -3,15 +3,17 @@ import { z } from "zod";
 import { act, coats, initialKitten, settle, treasureIds } from "./game.ts";
 
 const coat = z.enum(coats);
+const treasure = z.enum(treasureIds);
 const kitten = z.object({
   name: z.string().min(1).max(24), fullness: z.number().min(0).max(100),
   mood: z.number().min(0).max(100), energy: z.number().min(0).max(100),
   sleeping: z.boolean(), updatedAt: z.number(), coat: coat.default("ginger"),
-  collection: z.array(z.enum(treasureIds)).max(treasureIds.length).default(() => []),
+  collection: z.array(treasure).max(treasureIds.length).default(() => []),
   reaction: z.string().default(""),
 });
 const action = z.discriminatedUnion("kind", [
-  z.object({ kind: z.enum(["feed", "play", "pet", "sleep", "wake", "dig"]) }),
+  z.object({ kind: z.enum(["feed", "play", "finish-window-game", "pet", "sleep", "wake", "dig"]) }),
+  z.object({ kind: z.literal("play-with-treasure"), treasure }),
   z.object({ kind: z.literal("rename"), name: z.string().trim().min(1).max(24) }),
   z.object({ kind: z.literal("change-coat"), coat }),
 ]);

@@ -32,6 +32,7 @@
   background: #e3eedb;
 }
 .kitten-scene {
+  position: relative;
   display: grid;
   align-items: end;
   justify-items: center;
@@ -129,7 +130,7 @@
 .kitten-collection { margin-top: 12px; border-top: 1px solid #bec8a8; padding-top: 9px; }
 .kitten-collection summary span { font-size: 12px; font-weight: normal; margin-inline-start: 4px; }
 .kitten-collection ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 12px; margin: 10px 0 0; padding: 0; list-style: none; }
-.kitten-collection li { display: grid; align-content: start; gap: 1px; line-height: 1.4; font-size: 13px; }
+.kitten-collection li { display: grid; grid-template-columns: 31px minmax(0, 1fr); align-content: start; gap: 7px; line-height: 1.4; font-size: 13px; }
 .kitten-settings { margin-top: 16px; padding: 10px 0; border-top: 1px solid var(--kitten-line); }
 .kitten-settings-body { display: grid; gap: 14px; justify-items: start; padding: 12px 0 0; }
 .kitten-coats { display: flex; flex-wrap: wrap; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -156,3 +157,116 @@
 }
 @keyframes kitten-nuzzle { 35% { transform: rotate(-6deg) scale(1.025); } 70% { transform: rotate(3deg); } }
 @keyframes kitten-pounce { 22% { transform: scale(1.06, .92); } 56% { transform: translateY(-9px) rotate(3deg); } }
+
+.kitten-floor-treasure {
+  position: absolute;
+  bottom: 12%;
+  left: 67%;
+  width: clamp(24px, 8%, 44px);
+  pointer-events: none;
+  filter: drop-shadow(0 3px 1px #674a4433);
+}
+.kitten-floor-treasure svg { display: block; width: 100%; }
+.kitten-collection li svg { width: 29px; }
+.kitten-collection li span { display: block; }
+.kitten-toy-button {
+  margin-top: 5px;
+  min-height: 28px;
+  padding: 2px 7px;
+  border: 1px solid #819872;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 650;
+  color: inherit;
+  background: #f3f6e5;
+  cursor: pointer;
+}
+.kitten-toy-button:hover:not(:disabled) { background: #fffcef; }
+.kitten-toy-button:disabled { opacity: .53; cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  .kitten-portrait-button [data-gesture="play-with-treasure"] { animation: kitten-pounce .38s ease-out; transform-origin: 50% 88%; }
+  .kitten-floor-treasure { animation: kitten-toy-hop .66s ease-out both; }
+  [data-portrait-coat="otter"] .kitten-floor-treasure[data-gesture="play-with-treasure"] { animation-name: kitten-toy-toss; }
+}
+@keyframes kitten-toy-hop {
+  from { transform: translate(-85%, -45%) rotate(-32deg); }
+  60% { transform: translate(-16%, 3%) rotate(9deg); }
+  78% { transform: translate(-7%, -12%) rotate(3deg); }
+}
+@keyframes kitten-toy-toss {
+  from { transform: translate(-90%, -48%) rotate(-18deg); }
+  44% { transform: translate(-46%, -110%) rotate(150deg); }
+  80% { transform: translate(-5%, 2%) rotate(345deg); }
+  to { transform: rotate(360deg); }
+}
+.kitten-toy-reply { margin: 11px 0 0; font-size: 13px; font-style: italic; }
+
+.kitten-scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.kitten-scene[data-weather="rain"] {
+  background-color: #9baaab;
+  background-blend-mode: multiply;
+}
+.kitten-scene[data-weather="rain"]::before {
+  opacity: .46;
+  background: repeating-linear-gradient(109deg, transparent 0 17px, #e1fbff 19px, transparent 21px) 2px 0 / 53px 61px;
+  mask-image: repeating-linear-gradient(transparent 0 9px, #000 12px 25px, transparent 28px 47px);
+}
+.kitten-scene[data-weather="stars"] {
+  background-color: #7379a2;
+  background-blend-mode: multiply;
+}
+.kitten-scene[data-weather="stars"]::before {
+  background:
+    radial-gradient(circle at 23% 22%, #fcf6d1 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 36% 36%, #fcf6d1 0 1px, transparent 2px),
+    radial-gradient(circle at 56% 19%, #fcf6d1 0 2px, transparent 3px),
+    radial-gradient(circle at 74% 40%, #fcf6d1 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 80% 16%, #fcf6d1 0 1px, transparent 2px);
+}
+.kitten-stage[data-sleeping="true"] .kitten-scene[data-weather="sun"] { background-color: #a6a6bd; }
+.kitten-portrait-button { position: relative; }
+.kitten-window-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px 12px; margin-top: 15px; }
+.kitten-window-tools label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.kitten-window-tools select { color: inherit; background: var(--color-background, Canvas); border: 1px solid var(--kitten-line); border-radius: 7px; padding: 5px 7px; font: inherit; }
+.kitten-window-target {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 28%;
+  left: 18%;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+}
+.kitten-window-target[data-target="right"] { top: 61%; left: 81%; }
+.kitten-window-target[data-target="high"] { top: 27%; left: 66%; }
+.kitten-window-target span {
+  width: 29px;
+  height: 29px;
+  border: 2px solid #fff4bb;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 42%, #fffce7 0 24%, #fff2aa 39%, #eab755 76%);
+  box-shadow: 0 0 15px #fff3a4, 0 1px 5px #5d442d9c;
+}
+.kitten-window-target[data-bubble="true"] span {
+  border-color: #f0fff8;
+  background: radial-gradient(ellipse at 29% 27%, white 0 10%, transparent 14%), linear-gradient(140deg, #c0e8efae, #94c2e9c9 64%, #ecd5ff);
+  box-shadow: 0 0 11px #d3f7f3b3, 0 1px 5px #496b8a9c;
+}
+.kitten-room .kitten-window-target:focus-visible { outline: 2px solid #233d35; box-shadow: 0 0 0 4px #f8f2d5; }
+.kitten-speech:focus { outline: 2px solid #36583f; outline-offset: -3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .kitten-scene[data-weather="rain"]::before { animation: kitten-rain 1.6s linear infinite; }
+  .kitten-portrait-button [data-gesture="finish-window-game"] { animation: kitten-pounce .38s ease-out; transform-origin: 50% 88%; }
+}
+@keyframes kitten-rain { to { mask-position: -16px 47px; } }
