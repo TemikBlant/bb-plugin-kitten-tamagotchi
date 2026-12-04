@@ -101,9 +101,9 @@
 .kitten-walk:is([data-rest="doze"], [data-rest="edge-doze"], [data-rest="tickle"]) .kitten-rest-doze,
 .kitten-walk[data-rest="hang"] .kitten-rest-hang { display: inline; }
 
-.kitten-otter-tickle-face { display: none; }
-.kitten-walk[data-rest="tickle"] .kitten-otter-tickle-face { display: inline; }
-.kitten-walk[data-rest="tickle"] :is(.kitten-otter-sleep-face, .kitten-sleep-sign) { display: none; }
+:is(.kitten-otter-tickle-face, .kitten-forest-tickle-face) { display: none; }
+.kitten-walk[data-rest="tickle"] :is(.kitten-otter-tickle-face, .kitten-forest-tickle-face) { display: inline; }
+.kitten-walk[data-rest="tickle"] :is(.kitten-otter-sleep-face, .kitten-forest-sleep-face, .kitten-sleep-sign) { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   .kitten-walk[data-rest="stroke"] .kitten-rest-face {
@@ -112,7 +112,7 @@
   }
   .kitten-walk[data-rest="tickle"] .kitten-rest-breath {
     transform-origin: 48px 52px;
-    animation: kitten-otter-laugh .26s ease-in-out 5 alternate;
+    animation: kitten-tickle .26s ease-in-out 5 alternate;
   }
   .kitten-walk[data-rest="hello"] .kitten-rest-face {
     transform-origin: 0 7px;
@@ -144,7 +144,7 @@
 @keyframes kitten-lean-into-pet {
   42%, 65% { transform: translate(-2px, 1px) rotate(-13deg); }
 }
-@keyframes kitten-otter-laugh {
+@keyframes kitten-tickle {
   from { transform: translateX(-2px) rotate(-6deg); }
   to { transform: translateX(2px) rotate(7deg); }
 }
@@ -276,4 +276,34 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .kitten-landing-trace { display: none; }
+}
+
+.kitten-walk[data-pointer-cue]:not([data-rest])::before {
+  content: attr(data-hello);
+  position: absolute;
+  left: 0;
+  bottom: 76%;
+  padding: 1px 5px;
+  border: 1px solid #735643;
+  border-radius: 9px 9px 2px 9px;
+  background: #fff6db;
+  color: #4a3228;
+  font: 600 11px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kitten-walk[data-pet="frog"][data-walking]:not([data-jumping], [data-rest], [data-parked]) .kitten-walk-sprite {
+    animation: kitten-frog-hop .32s ease-in-out infinite;
+  }
+  .kitten-walk[data-pet="red-panda"][data-rest="hello"] .kitten-forest-tail {
+    transform-origin: 32px 38px;
+    animation: kitten-panda-wave .65s ease-in-out 2 alternate;
+  }
+}
+@keyframes kitten-frog-hop {
+  0%, 100% { transform: scale(1.05, .94); }
+  48% { transform: translateY(-5px) scale(.97, 1.03); }
+}
+@keyframes kitten-panda-wave {
+  40%, 70% { transform: rotate(12deg); }
 }

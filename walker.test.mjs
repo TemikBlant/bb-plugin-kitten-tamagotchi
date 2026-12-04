@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { crossingPose, laneFromBounds, nearestFinding, nextLanding, nextPanel, otterGesture, stepToward } from "./walker.ts";
+import { crossingPose, laneFromBounds, nearestFinding, nextLanding, nextPanel, cursorGesture, stepToward } from "./walker.ts";
 
 const viewport = { left: 100, top: 60, right: 620, bottom: 480 };
 
@@ -114,7 +114,7 @@ test("a pet on the sidebar can find and keep a review target in the centre", () 
   assert.equal(nearestFinding([nav, a, b], 130, 120, nav, b.finding), b);
 });
 
-test("the otter distinguishes a slow stroke on the back from a belly tickle", () => {
+test("the observer distinguishes a slow stroke on the back from a belly tickle", () => {
   const stroke = [[0, 0], [8, 95], [16, 200], [25, 300]];
   const wiggle = [[0, 0], [16, 72], [3, 134], [20, 214]];
   assert.equal(gestureFor("back", stroke), "stroke");
@@ -135,7 +135,7 @@ test("waking a dozing otter takes a deliberate nearby wiggle", () => {
 function gestureFor(area, samples) {
   let trail;
   for (const [x, time] of samples) {
-    const result = otterGesture(trail, { x, y: 0, time }, area);
+    const result = cursorGesture(trail, { x, y: 0, time }, area);
     if (result.reaction) return result.reaction;
     trail = result.trail;
   }

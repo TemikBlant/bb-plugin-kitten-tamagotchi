@@ -107,3 +107,15 @@ test("finishing the windowsill game counts as play and gives the right reply for
   assert.throws(() => act({ ...otter, sleeping: true }, action, 0), /спит/);
   assert.throws(() => act({ ...cat, energy: 14 }, action, 0), /устал/);
 });
+
+test("the red panda and frog use the same save and have an individual windowsill game", () => {
+  const cat = { ...initialKitten(0), name: "Плющ", collection: ["keycap"] };
+  for (const [coat, expected] of [["red-panda", /листика/], ["frog", /мошки/]]) {
+    const change = rpcContract.care.input.parse({ kind: "change-coat", coat });
+    const newPet = rpcContract.get.output.parse(act(cat, change, 0));
+    assert.deepEqual({ ...newPet, reaction: "" }, { ...cat, coat });
+    const played = act(newPet, { kind: "finish-window-game" }, 0);
+    assert.match(played.reaction, expected);
+    assert.equal(played.energy, newPet.energy - 15);
+  }
+});

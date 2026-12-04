@@ -270,3 +270,35 @@
   .kitten-portrait-button [data-gesture="finish-window-game"] { animation: kitten-pounce .38s ease-out; transform-origin: 50% 88%; }
 }
 @keyframes kitten-rain { to { mask-position: -16px 47px; } }
+
+.kitten-window-target[data-game-pet="red-panda"] span {
+  width: 23px;
+  height: 34px;
+  border-radius: 90% 10%;
+  border-color: #e2edbc;
+  background: linear-gradient(42deg, #71974e 46%, #c4d991 47% 52%, #91b562 53%);
+  box-shadow: 0 2px 6px #395525a8;
+  transform: rotate(22deg);
+}
+.kitten-window-target[data-game-pet="frog"] span {
+  position: relative;
+  width: 13px;
+  height: 22px;
+  border: 0;
+  background: #50413e;
+  box-shadow: 0 1px 5px #455e6590;
+  transform: rotate(20deg);
+}
+.kitten-window-target[data-game-pet="frog"] span::before,
+.kitten-window-target[data-game-pet="frog"] span::after {
+  content: "";
+  position: absolute;
+  width: 13px;
+  height: 12px;
+  left: -9px;
+  top: 0;
+  border-radius: 50%;
+  border: 1px solid #6c8499;
+  background: #e7f6fb;
+}
+.kitten-window-target[data-game-pet="frog"] span::after { left: 9px; }

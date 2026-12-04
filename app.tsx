@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { definePluginApp, experimental_Icon as Icon, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
-import { coats, settle, treasureIds, treasures, type Action, type Coat, type Kitten, type TreasureId } from "./game.ts";
+import { coats, settle, speciesOf, treasureIds, treasures, type Action, type Coat, type Kitten, type TreasureId } from "./game.ts";
+import { ForestAnimal, RestingForestAnimal } from "./forest-pet.tsx";
 import type { rpcContract } from "./server.ts";
 import { callPetEvent, walk } from "./walker.ts";
 import { composerShelfSelector } from "./surfaces.ts";
@@ -10,7 +11,10 @@ import "./windowsill.css";
 
 const button = "rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
 const overlayKey = "kitten-tamagotchi:overlay";
-const coatLabels: Record<Coat, string> = { ginger: "Рыжий котёнок", "black-white": "Чёрно-белый котёнок", otter: "Выдра" };
+const coatLabels: Record<Coat, string> = {
+  ginger: "Рыжий котёнок", "black-white": "Чёрно-белый котёнок", otter: "Выдра",
+  "red-panda": "Красная панда", frog: "Лягушка",
+};
 
 function useOverlayVisibility() {
   const [visible, setVisible] = useState(() => localStorage.getItem(overlayKey) !== "hidden");
@@ -30,6 +34,11 @@ function useOverlayVisibility() {
 function Portrait({ sleeping, happy, coat }: { sleeping: boolean; happy: boolean; coat: Coat }) {
   const label = `${coatLabels[coat]}${sleeping ? " спит" : ""}`;
   const className = "mx-auto block w-full max-w-[300px]";
+  if (coat === "red-panda" || coat === "frog") return <svg viewBox="0 0 120 84" role="img" aria-label={label} className={className}>
+    <ellipse cx="60" cy="73" rx="35" ry="4" fill="#534731" opacity=".16" />
+    <g transform="translate(10 19)"><ForestAnimal coat={coat} pose={sleeping ? "sleep" : "sit"} happy={happy} /></g>
+    {sleeping && <path d="M82 34h4l-4 4h4m2-11h6l-6 6h6" fill="none" stroke="#718485" strokeWidth="1.3" strokeLinecap="round" />}
+  </svg>;
   if (coat === "otter") return <svg viewBox="0 0 300 210" role="img" aria-label={label} className={className}>
     <ellipse cx="150" cy="183" rx="99" ry="13" fill="#805537" opacity=".15" />
     <path d="M183 150q33 28 68-2-4 28-34 34-24 4-47-10Z" fill="#79553e" />
@@ -180,8 +189,13 @@ function KittenPage() {
   ] as const;
   const stats = [["Сытость", current.fullness], ["Настроение", current.mood], ["Энергия", current.energy]] as const;
   const fullPot = current.collection.length === treasureIds.length;
-  const otter = current.coat === "otter";
-  const gameLabel = otter ? "Лопать пузырьки" : "Ловить зайчиков";
+  const species = speciesOf(current.coat);
+  const windowGame = {
+    cat: ["Ловить зайчиков", "Поймать зайчика", "Цветы политы. Землю я тоже проверил."],
+    otter: ["Лопать пузырьки", "Лопнуть пузырёк", "Камешек со мной. Можно начинать день."],
+    "red-panda": ["Ловить листики", "Поймать листик", "Подоконник узкий. Хорошо, что есть хвост."],
+    frog: ["Ловить мошек", "Поймать мошку", "Тут такой вид, что хочется квакать."],
+  }[species];
 
   function catchTarget() {
     if (!activeRound || pending) return;
@@ -210,8 +224,8 @@ function KittenPage() {
             </span>
           </button>
           {activeRound && <button ref={targetButton} className="kitten-window-target" type="button"
-            data-target={windowTargets[activeRound.caught]} data-bubble={otter}
-            aria-label={otter ? "Лопнуть пузырёк" : "Поймать зайчика"}
+            data-target={windowTargets[activeRound.caught]} data-bubble={species === "otter"} data-game-pet={species}
+            aria-label={windowGame[1]}
             onClick={catchTarget}>
             <span aria-hidden="true" />
           </button>}
@@ -222,7 +236,7 @@ function KittenPage() {
         </div>
         <p className="kitten-speech" ref={speech} tabIndex={-1} role="status"><Icon name="MessageCircle" aria-hidden="true" />
           <span>{activeRound ? `Поймано ${activeRound.caught} из ${windowTargets.length}`
-            : current.reaction || (current.sleeping ? "Ещё пять минуточек…" : current.coat === "otter" ? "Камешек со мной. Можно начинать день." : "Цветы политы. Землю я тоже проверил.")}</span>
+            : current.reaction || (current.sleeping ? "Ещё пять минуточек…" : windowGame[2])}</span>
         </p>
       </div>
 
@@ -255,7 +269,7 @@ function KittenPage() {
             } else {
               setRound({ coat: current.coat, caught: 0 });
             }
-          }}>{activeRound ? "Выйти из игры" : gameLabel}</button>
+          }}>{activeRound ? "Выйти из игры" : windowGame[0]}</button>
       </div>
 
       <section className="kitten-pot" aria-label="Тайник в горшке">
@@ -393,7 +407,7 @@ function KittenOverlay() {
   const landingTrace = useRef<SVGSVGElement>(null);
   const onScreen = visible && kitten !== undefined;
   const sleeping = kitten?.sleeping === true;
-  const walkerKind = kitten?.coat === "otter" ? "otter" : "cat";
+  const walkerKind = kitten ? speciesOf(kitten.coat) : "cat";
   useRealtime("kitten-changed", () => setRevision((value) => value + 1));
 
   useEffect(() => {
@@ -410,6 +424,8 @@ function KittenOverlay() {
   }, [visible, revision, rpc]);
 
   if (!visible || !kitten) return null;
+  const sounds = { cat: ["мур?", "мр-р!"], otter: ["буль?", "буль!"], "red-panda": ["фыр?", "фыр!"], frog: ["квак?", "квак!"] }[walkerKind];
+  const forestCoat = kitten.coat === "red-panda" || kitten.coat === "frog" ? kitten.coat : undefined;
 
   return <>
     <svg ref={landingTrace} className="kitten-landing-trace" viewBox="0 0 42 17" aria-hidden="true" focusable="false">
@@ -421,10 +437,12 @@ function KittenOverlay() {
         <path d="M8 7h.1m3-2h.1m3-1h.1m3 2h.1m7-3h.1m3-2h.1m3 0h.1m3 2h.1" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
       </>}
     </svg>
-    <div ref={walker} aria-hidden="true" className="kitten-walk" data-awake={sleeping ? undefined : ""} data-pet={walkerKind} data-sniff={walkerKind === "otter" ? "буль?" : "мур?"}
-    data-hello={walkerKind === "otter" ? "буль!" : "мр-р!"}>
+    <div ref={walker} aria-hidden="true" className="kitten-walk" data-awake={sleeping ? undefined : ""} data-pet={walkerKind} data-sniff={sounds[0]}
+    data-hello={sounds[1]}>
       <span className="kitten-walk-body">
-      {kitten.coat === "otter" ? <svg data-kitten-coat="otter" className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      {forestCoat ? <svg className="kitten-walk-sprite" viewBox="0 0 96 62">
+        <ForestAnimal coat={forestCoat} pose="walk" />
+      </svg> : kitten.coat === "otter" ? <svg data-kitten-coat="otter" className="kitten-walk-sprite" viewBox="0 0 96 62" fill="none" strokeLinecap="round" strokeLinejoin="round">
         <path className="kitten-leg kitten-leg-alt" d="M39 40q-4 9 2 11l4 1m16-13q-2 7 4 11l4 .5" stroke="#754632" strokeWidth="4.8" />
         <path className="kitten-tail" d="M39 32c-10 2-17 6-25 5-6-.2-9-2-12-5 3 8 11 12 19 12 9 .5 17-2 22-7Z" fill="#915538" stroke="#794832" strokeWidth=".9" />
         <path d="M23 37c0-9 11-14 23-12 9 2 14 2 20-4 6-5 15-5 20 .5 2 3 3 3 6 4 5 3 3 8-3 11-5 2-10 0-15 4-5 5-14 7-26 5-9-1-16 1-21-2-3-1-4-3-4-6Z" fill="#9b6042" stroke="#794832" strokeWidth="1.1" />
@@ -455,7 +473,7 @@ function KittenOverlay() {
       </svg>}
       </span>
       {kitten.coat === "otter" && <span className="kitten-walk-water" />}
-      <RestingPet coat={kitten.coat} />
+      {forestCoat ? <RestingForestAnimal coat={forestCoat} /> : <RestingPet coat={kitten.coat} />}
     </div>
   </>;
 }
