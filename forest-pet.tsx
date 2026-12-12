@@ -1,4 +1,20 @@
-export type ForestCoat = "red-panda" | "frog";
+import type { Coat } from "./game.ts";
+
+export type ForestCoat = Exclude<Coat, "ginger" | "black-white" | "otter">;
+
+export function isForestCoat(coat: Coat): coat is ForestCoat {
+  return coat !== "ginger" && coat !== "black-white" && coat !== "otter";
+}
+
+function Eyes({ closed, happy, gap, size = 2 }: { closed: boolean; happy: boolean; gap: number; size?: number }) {
+  return <>{[-gap, gap].map(x => <g key={x} transform={`translate(${x} 0)`}>
+    {closed || happy ? <path d={closed ? "M-3 0q3 3 6 0" : "M-3 1q3-5 6 0"} stroke="#38273a" strokeWidth="1.7" fill="none" /> : <>
+      <ellipse rx={size} ry={size + .6} fill="#302437" />
+      <circle cx={size * .32} cy={-size * .45} r={size * .36} fill="white" />
+    </>}
+    <ellipse cy={size + 2.4} rx="3.3" ry="1.5" fill="#ed998a" />
+  </g>)}</>;
+}
 
 type Pose = "walk" | "sit" | "sleep";
 
@@ -6,6 +22,48 @@ export function ForestAnimal({ coat, pose, happy = false }: { coat: ForestCoat; 
   const asleep = pose === "sleep";
   const front = pose === "sit";
   const shift = asleep ? "translate(0 13) scale(1 .76)" : undefined;
+  if (coat === "owl") return <g transform={shift} strokeLinecap="round" strokeLinejoin="round">
+    <path d="M37 49l-3 5m7-5-2 5m15-5 2 5m2-5 3 5" stroke="#bc6b36" strokeWidth="3" />
+    <path d="M26 27Q17 5 25 6l12 5Q47 6 59 11L72 5Q76 8 71 27C81 61 15 61 26 27Z" fill="#796387" stroke="#473c5c" strokeWidth="1.5" />
+    <ellipse cx="49" cy="38" rx="17" ry="13" fill="#f3d9bd" />
+    <path d="M40 39l3 2 3-2m6 0 3 2 3-2m-12 5 3 2 3-2" stroke="#c39586" strokeWidth="1.6" fill="none" />
+    <g className="kitten-owl-wings" fill="#564667" stroke="#473c5c" strokeWidth="1.2">
+      <path d="M30 27Q15 28 20 48Q32 47 30 27Z" />
+      <path d="M68 27Q83 28 78 48Q66 47 68 27Z" />
+    </g>
+    <g className="kitten-owl-face">
+      <path d="M49 18C28 0 18 35 42 35L49 38L56 35C80 35 70 0 49 18Z" fill="#fff1d2" />
+      <g transform="translate(49 24)"><Eyes gap={10} size={5} closed={asleep} happy={happy} /></g>
+      <path d="M45 29Q49 26 53 29L49 35Z" fill="#e99339" stroke="#ac622b" />
+    </g>
+  </g>;
+  if (coat === "hedgehog") return <g transform={shift} strokeLinecap="round" strokeLinejoin="round">
+    <path className="kitten-leg" d="M31 48v5h5m21-5v5h5" stroke="#744634" strokeWidth="4" fill="none" />
+    <path d="M20 49L9 43l6-4-8-8 9-2-4-9 10 1-1-11 11 4 3-10 9 8 7-9 6 10 10-5-1 11 10-1-5 12Q65 57 20 49Z" fill="#865044" stroke="#593438" strokeWidth="1.5" />
+    <path d="M18 34l5 4m-1-12 5 4m2-11 4 5m5-9 3 5m8-7 1 4M27 42l4 2" stroke="#ca8b65" strokeWidth="2.4" />
+    <g className="kitten-hedgehog-face">
+      <path d="M30 43Q38 18 49 24C53 13 67 19 72 31L86 37Q81 51 51 51Q36 51 30 43Z" fill="#ffdfac" stroke="#744634" strokeWidth="1.2" />
+      <circle cx="47" cy="25" r="5" fill="#ecaa83" stroke="#91533e" />
+      <g transform="translate(62 33)"><Eyes gap={7} closed={asleep} happy={happy} /></g>
+      <ellipse cx="84" cy="37" rx="4" ry="3.5" fill="#3c2730" />
+      <path d="M64 41q4 4 8 0" stroke="#744634" fill="none" />
+    </g>
+  </g>;
+  if (coat === "rabbit") return <g transform={shift} strokeLinecap="round" strokeLinejoin="round" stroke="#805862" strokeWidth="1.3" fill="#fff2e2">
+    <circle cx="18" cy="40" r="8" />
+    <ellipse cx="40" cy="37" rx="22" ry="15" fill="#eacdc1" />
+    <path className="kitten-leg" d="M37 43q12 2 9 10H25q-8-7 1-15m31 6v9h12q4-4-5-6" />
+    <g transform={front ? "translate(-10 0)" : undefined}>
+      <g className="kitten-rabbit-ears">
+        <path d="M49 26C17 8 35-13 55 21C51-7 72-5 64 24Z" />
+        <path d="M49 20Q30 1 41 10ZM58 20Q60-3 62 10Z" fill="#eda39d" stroke="#eda39d" strokeWidth="2.6" />
+      </g>
+      <path d="M43 32C42 11 77 13 78 32Q88 49 60 49Q33 49 43 32Z" />
+      <g transform="translate(61 33)" stroke="none"><Eyes gap={9} closed={asleep} happy={happy} /></g>
+      <path d="M58 37h6l-3 3Z" fill="#e89088" stroke="none" />
+      <path d="M57 41q2 3 4-1 2 4 4 1" fill="none" />
+    </g>
+  </g>;
   if (coat === "frog") return <g transform={shift} strokeLinejoin="round" strokeLinecap="round">
     <path d="M56 37c5-7 11-2 15 3l8 6q6 0 7 4l-3 3H65z" fill="#59793f" stroke="#3c5930" strokeWidth="1.2" />
     <path d="M14 45q0-12 15-16c11-4 18-3 27-4 10-1 16 6 16 15 0 8-11 13-21 13H31q-15 0-17-8Z"

@@ -12,7 +12,7 @@ const kitten = z.object({
   reaction: z.string().default(""),
 });
 const action = z.discriminatedUnion("kind", [
-  z.object({ kind: z.enum(["feed", "play", "finish-window-game", "pet", "sleep", "wake", "dig"]) }),
+  z.object({ kind: z.enum(["feed", "play", "finish-window-game", "pet", "sleep", "wake", "dig", "find-snack"]) }),
   z.object({ kind: z.literal("play-with-treasure"), treasure }),
   z.object({ kind: z.literal("rename"), name: z.string().trim().min(1).max(24) }),
   z.object({ kind: z.literal("change-coat"), coat }),

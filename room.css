@@ -133,7 +133,7 @@
 .kitten-collection li { display: grid; grid-template-columns: 31px minmax(0, 1fr); align-content: start; gap: 7px; line-height: 1.4; font-size: 13px; }
 .kitten-settings { margin-top: 16px; padding: 10px 0; border-top: 1px solid var(--kitten-line); }
 .kitten-settings-body { display: grid; gap: 14px; justify-items: start; padding: 12px 0 0; }
-.kitten-coats { display: flex; flex-wrap: wrap; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.kitten-coats { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .kitten-coats legend { padding: 0 0 6px; font-size: 14px; }
 .kitten-coats [aria-pressed="true"] { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
 .kitten-visibility, .kitten-rename { display: flex; gap: 8px; align-items: center; font-size: 14px; }
@@ -302,3 +302,75 @@
   background: #e7f6fb;
 }
 .kitten-window-target[data-game-pet="frog"] span::after { left: 9px; }
+
+.kitten-coats .kitten-tool { flex-direction: column; justify-content: start; gap: 2px; padding: 5px 3px 9px; font-size: 13px; }
+.kitten-coats .kitten-tool > span { width: min(94px, 100%); }
+.kitten-coats svg { display: block; width: 100%; }
+.kitten-coats [aria-pressed="true"] { background: #dcebd4; color: #284a34; }
+@container (max-width: 470px) {
+  .kitten-coats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.kitten-cups {
+  display: grid;
+  justify-items: center;
+  padding: 12px;
+  margin-top: 12px;
+  background: var(--kitten-wash);
+  border-radius: 14px;
+  font-size: 14px;
+}
+.kitten-cups button { padding: 6px; background: none; border: 0; cursor: pointer; border-radius: 8px; }
+.kitten-cups svg { width: clamp(50px, 13cqi, 76px); display: block; }
+.kitten-cups button:disabled { opacity: .35; cursor: default; }
+.kitten-cups button:disabled svg { transform: rotate(165deg); }
+.kitten-scene[data-weather="snow"] { background-color: #b4cfe6; background-blend-mode: soft-light; }
+.kitten-scene[data-weather="snow"]::before {
+  background:
+    radial-gradient(circle at 20% 30%, white 0 2px, transparent 3px) 0 0 / 71px 90px,
+    radial-gradient(circle at 60% 70%, white 0 1px, transparent 2px) 0 0 / 43px 60px,
+    radial-gradient(circle at 80% 10%, #ffffffde 0 3px, transparent 4px) 0 0 / 127px 120px;
+}
+.kitten-dream, .kitten-walk-dream {
+  position: absolute;
+  border-radius: 14px 14px 14px 3px;
+  color: #483f60;
+  background: #fffaf1;
+  box-shadow: 0 1px 5px #42365233;
+  padding: 5px 10px;
+  pointer-events: none;
+  font: 600 12px/1.3 system-ui, sans-serif;
+}
+.kitten-dream { top: 6%; right: 6%; z-index: 1; }
+.kitten-window-target[data-game-pet="owl"] span {
+  width: 38px; height: 38px; border: none; border-radius: 0;
+  clip-path: polygon(50% 0, 64% 34%, 100% 37%, 72% 61%, 81% 100%, 50% 79%, 19% 100%, 28% 61%, 0 37%, 36% 34%);
+  background: radial-gradient(#fff6ad, #ffae00 68%);
+}
+.kitten-window-target[data-game-pet="hedgehog"] span {
+  position: relative; border-color: #a84531; border-radius: 45% 45% 55% 55%;
+  background: radial-gradient(circle at 30% 26%, #ffdfb6 0 8%, #fa7752 14%, #c54038 80%);
+}
+.kitten-window-target[data-game-pet="rabbit"] span {
+  position: relative; width: 17px; height: 34px; transform: rotate(35deg);
+  border-color: #be5b23; border-radius: 45% 45% 75% 75% / 25% 25% 100% 100%;
+  background: repeating-linear-gradient(#ffab41 0 6px, #ed772c 6px 8px);
+}
+.kitten-window-target:is([data-game-pet="hedgehog"], [data-game-pet="rabbit"]) span::before {
+  content: ""; position: absolute; bottom: 94%; left: 44%; width: 13px; height: 10px;
+  border-radius: 90% 0; background: #51803d; box-shadow: -7px -2px #81a34a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kitten-scene[data-weather="snow"]::before { animation: kitten-snow 10s linear infinite; }
+  .kitten-cups button:hover:enabled svg { transform: translateY(-4px) rotate(5deg); }
+  .kitten-portrait-button [data-gesture="find-snack"] { animation: kitten-nuzzle .42s ease-in-out; }
+}
+@keyframes kitten-snow { to { background-position: 71px 360px, -43px 180px, 0 600px; } }
+
+.kitten-guests {
+  width: 100%; min-width: 0; margin: 0; padding: 10px 0 0;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr)); gap: 10px;
+  border: 0; border-top: 1px solid var(--kitten-line);
+}
+.kitten-guests legend { padding-right: 10px; font-size: 14px; font-weight: 600; }
+.kitten-guests label { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.kitten-guests input { accent-color: #527b58; }

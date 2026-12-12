@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { crossingPose, laneFromBounds, nearestFinding, nextLanding, nextPanel, cursorGesture, stepToward } from "./walker.ts";
+import { partyLanes, crossingPose, laneFromBounds, nearestFinding, nextLanding, nextPanel, cursorGesture, stepToward } from "./walker.ts";
 
 const viewport = { left: 100, top: 60, right: 620, bottom: 480 };
 
@@ -140,3 +140,26 @@ function gestureFor(area, samples) {
     trail = result.trail;
   }
 }
+
+test("owls glide between distant shelves and rabbits clear higher obstacles", () => {
+  const source = { left: 80, right: 200, y: 430 };
+  const lane = { ...source, y: 130, ceiling: 110 };
+  assert.equal(nextLanding([lane], source, 100, undefined, "owl").lane, lane);
+  assert.equal(nextLanding([lane], source, 100, undefined, "rabbit"), undefined);
+  const move = { fromX: 100, fromY: 430, lane, x: 100, elapsed: 810 };
+  assert.equal(crossingPose("owl", move).motion, "leap");
+  assert.deepEqual(crossingPose("owl", { ...move, elapsed: 1200 }), { x: 100, y: 130 });
+  const hop = { ...move, lane: source, x: 190, elapsed: 320 };
+  assert.ok(crossingPose("rabbit", hop).y < crossingPose("cat", hop).y);
+});
+
+test("companions share shelves but leave the composer and review to the main pet", () => {
+  const ordinary = Array.from({ length: 6 }, (_, index) => ({ y: index * 60 }));
+  const composer = { block: { matches: selector => selector === "[data-app-composer]" } };
+  const finding = { finding: {} };
+  const lanes = [composer, ...ordinary, finding];
+  assert.deepEqual(partyLanes(lanes, 0, 3), [composer, ordinary[0], ordinary[3], finding]);
+  assert.deepEqual(partyLanes(lanes, 1, 3), [ordinary[1], ordinary[4]]);
+  assert.deepEqual(partyLanes(lanes, 2, 3), [ordinary[2], ordinary[5]]);
+  assert.deepEqual(partyLanes(lanes, 0, 1), lanes);
+});

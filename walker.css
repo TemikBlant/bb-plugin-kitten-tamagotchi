@@ -4,8 +4,8 @@
   z-index: 40;
   width: 76px;
   filter: drop-shadow(0 .6px .8px #fff9) drop-shadow(0 1px 1.3px #30201655);
-  right: 16px;
-  bottom: 80px;
+  right: var(--kitten-right, 16px);
+  bottom: var(--kitten-bottom, 80px);
 }
 
 .kitten-walk-body {
@@ -307,3 +307,150 @@
 @keyframes kitten-panda-wave {
   40%, 70% { transform: rotate(12deg); }
 }
+
+.kitten-performer { display: block; position: relative; transform-origin: 50% 86%; }
+.kitten-performer[data-dancing]::after {
+  content: "♫ ♪"; position: absolute; right: 8%; top: 0; color: #724986;
+  font: bold 16px system-ui; text-shadow: 0 0 3px white, 0 0 3px white;
+}
+.kitten-walk-dream { display: none; width: 76px; box-sizing: border-box; bottom: 88%; font-size: 10px; text-align: center; padding: 3px; }
+.kitten-walk:is([data-rest="doze"], [data-rest="edge-doze"]) .kitten-walk-dream { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .kitten-performer[data-dancing] { animation: kitten-dance .58s ease-in-out 3; }
+  .kitten-walk[data-pet="owl"] .kitten-walk-sprite { overflow: visible; }
+  .kitten-walk[data-motion="leap"] .kitten-owl-wings path { transform-origin: 30px 28px; animation: kitten-flap .28s ease-in-out infinite alternate; }
+  .kitten-walk[data-motion="leap"] .kitten-owl-wings path + path { transform-origin: 68px 28px; --flap-angle: -105deg; }
+  .kitten-walk[data-rest="hello"] .kitten-owl-face { transform-origin: 49px 26px; animation: kitten-tilt 1.3s ease-in-out; }
+  .kitten-walk[data-pet="hedgehog"][data-motion="leap"] .kitten-walk-sprite {
+    transform-origin: 48px 29px; animation: kitten-roll var(--kitten-roll-time) linear both;
+  }
+  .kitten-walk[data-motion="leap"] .kitten-hedgehog-face { transform-origin: 42px 34px; transform: scale(.65); }
+  .kitten-walk[data-rest="hello"] .kitten-hedgehog-face { animation: kitten-snuffle .18s ease-in-out 6 alternate; }
+  .kitten-walk[data-pet="rabbit"][data-walking]:not([data-jumping], [data-rest], [data-parked]) .kitten-walk-sprite {
+    animation: kitten-bunny .66s ease-in-out infinite;
+  }
+  .kitten-walk:is([data-rest="hello"], [data-motion="leap"]) .kitten-rabbit-ears {
+    transform-origin: 57px 22px; animation: kitten-ears .24s ease-in-out infinite alternate;
+  }
+}
+@keyframes kitten-dance {
+  25% { transform: translateY(-12%) rotate(-12deg); }
+  50% { transform: scale(1.08, .9); }
+  75% { transform: translateY(-12%) rotate(12deg); }
+}
+@keyframes kitten-flap { to { transform: rotate(var(--flap-angle, 105deg)); } }
+@keyframes kitten-tilt { 35%, 65% { transform: rotate(19deg); } }
+@keyframes kitten-roll { from { transform: scale(.74, 1); } to { transform: rotate(360deg) scale(.74, 1); } }
+@keyframes kitten-snuffle { to { transform: translate(3px, -2px); } }
+@keyframes kitten-bunny { 24% { transform: translateY(-6px); } 45%, 85% { transform: scale(1.06, .92); } 66% { transform: translateY(-3px); } }
+@keyframes kitten-ears { to { transform: rotate(-17deg); } }
+
+.kitten-act { display: block; position: relative; }
+.kitten-prop {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  line-height: 1;
+  font-size: clamp(24px, 6cqi, 38px);
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px #46334444);
+  transform: translate(-50%, -50%);
+}
+.kitten-walk > .kitten-prop { display: none; font-size: 15px; }
+.kitten-walk[data-antic] > .kitten-prop { display: block; }
+.kitten-prop[data-motion-name="unwind"] { --act: pet-unwind; left: 28%; top: 78%; }
+.kitten-prop[data-motion-name="box"] { --act: pet-box; top: 78%; font-size: 1.65em; }
+.kitten-prop[data-motion-name="push"] { --act: pet-push; left: 82%; top: 73%; }
+.kitten-prop[data-motion-name="juggle"] { --act: pet-juggle; top: 73%; }
+.kitten-prop[data-motion-name="listen"] { --act: pet-listen; left: 75%; top: 38%; }
+.kitten-prop[data-motion-name="bubble"] { --act: pet-bubble; left: 66%; top: 54%; }
+.kitten-prop[data-motion-name="nibble"] { --act: pet-nibble; left: 70%; top: 68%; }
+.kitten-prop[data-motion-name="balance"] { --act: pet-balance; left: 62%; top: 44%; }
+.kitten-prop[data-motion-name="wrap"] { --act: pet-wrap; left: 32%; top: 72%; }
+.kitten-prop[data-motion-name="gulp"] { --act: pet-gulp; left: 77%; top: 54%; }
+.kitten-prop[data-motion-name="float"] { --act: pet-float; top: 85%; }
+.kitten-prop[data-motion-name="chorus"] { --act: pet-chorus; left: 76%; top: 39%; }
+.kitten-prop[data-motion-name="mail"] { --act: pet-mail; top: 71%; }
+.kitten-prop[data-motion-name="eclipse"] { --act: pet-eclipse; top: 22%; left: 77%; }
+.kitten-prop[data-motion-name="glasses"] { --act: pet-glasses; top: 50%; font-size: 1.9em; }
+.kitten-walk .kitten-prop[data-motion-name="glasses"] { top: 39%; font-size: 24px; }
+.kitten-prop[data-motion-name="sprout"] { --act: pet-sprout; left: 18%; top: 74%; }
+.kitten-prop[data-motion-name="pin"] { --act: pet-pin; left: 38%; top: 33%; }
+.kitten-prop[data-motion-name="snag"] { --act: pet-snag; left: 27%; top: 50%; }
+.kitten-prop[data-motion-name="magic"] { --act: pet-magic; top: 27%; }
+.kitten-prop[data-motion-name="dig"] { --act: pet-dig; top: 74%; left: 74%; }
+.kitten-prop[data-motion-name="drum"] { --act: pet-drum; top: 77%; left: 36%; }
+@media (prefers-reduced-motion: no-preference) {
+  .kitten-prop { animation: var(--act) 2.85s ease-in-out both; }
+  .kitten-walk[data-antic] .kitten-rest-face, .kitten-act[data-act] > svg {
+    transform-origin: 50% 85%; animation: pet-watch 2.85s ease-in-out both;
+  }
+  .kitten-act:is([data-act="drum"], [data-act="chorus"], [data-act="nibble"]) > svg,
+  .kitten-walk:is([data-antic="drum"], [data-antic="chorus"], [data-antic="nibble"]) .kitten-rest-face { animation: pet-beat .24s ease-in-out 11; }
+}
+@keyframes pet-watch { 24% { rotate: -8deg; } 55% { rotate: 9deg; } 78% { translate: 0 -7%; } }
+@keyframes pet-beat { 50% { scale: 1.05 .89; } }
+@keyframes pet-unwind { from { translate: 2em; } 42% { translate: -.4em; rotate: -320deg; } 75% { translate: 2em; rotate: 50deg; } }
+@keyframes pet-box { from { scale: 0; } 28% { scale: 1.5; } 43%, 77% { scale: 1.25; } to { scale: 0; } }
+@keyframes pet-push { 0%, 45% { translate: -.65em; } 66% { rotate: 23deg; } to { translate: .4em 1em; rotate: 105deg; opacity: 0; } }
+@keyframes pet-juggle { 0%, 50%, 100% { translate: -.6em; } 25%, 75% { translate: 0 -2em; rotate: 165deg; } 49%, 98% { translate: .6em; } }
+@keyframes pet-listen { from, to { translate: 0 1.4em; scale: .5; } 32%, 76% { translate: -.2em; rotate: -20deg; } }
+@keyframes pet-bubble { from { scale: .1; } 65% { translate: .4em -1em; scale: 1.5; } to { translate: -.2em -1.5em; scale: 2; opacity: 0; } }
+@keyframes pet-nibble { from { scale: 1.5; } 34% { rotate: 18deg; scale: 1; } 67% { rotate: -10deg; scale: .7; } to { scale: 0; } }
+@keyframes pet-balance { from { translate: -.8em -1.2em; } 38%, 66% { translate: 0; } 80% { rotate: 18deg; } to { translate: 1em -.6em; opacity: 0; } }
+@keyframes pet-wrap { from { rotate: -100deg; translate: 1em -.5em; } 55% { rotate: 42deg; } to { rotate: -14deg; } }
+@keyframes pet-gulp { from { translate: -2em -1em; } 34% { translate: .2em -.7em; } 62% { translate: -.6em -1.3em; } 76% { translate: 0; } 85%, to { translate: -.85em; scale: 0; } }
+@keyframes pet-float { from, to { translate: -1em; scale: .4; } 32%, 66% { scale: 1.6; translate: .2em -.2em; } }
+@keyframes pet-chorus { from, 49% { scale: 0; } 40%, 90% { translate: .3em -1em; scale: 1.3; } to { opacity: 0; } }
+@keyframes pet-mail { from { translate: -1.7em -1.2em; rotate: -40deg; } 35%, 75% { translate: 0; } to { translate: 1em -1.4em; rotate: 25deg; opacity: 0; } }
+@keyframes pet-eclipse { from { translate: -2.6em; } 58% { translate: -1em; scale: 1.3; } to { scale: 0; rotate: 95deg; } }
+@keyframes pet-glasses { from, to { translate: 0 -.8em; opacity: 0; } 30%, 75% { translate: 0; opacity: 1; } }
+@keyframes pet-sprout { from { scale: 0; } 42% { scale: 1.4; } 66% { scale: .9; } }
+@keyframes pet-pin { from { translate: 1.4em -1em; } 28% { translate: -.7em -.65em; rotate: -50deg; } 60%, to { translate: 0; rotate: 12deg; } }
+@keyframes pet-snag { from { translate: -.6em -.8em; } 30%, 60% { rotate: -25deg; } 45%, 75% { rotate: 34deg; } to { translate: -.5em .7em; } }
+@keyframes pet-magic { from { translate: 0 1.7em; scale: 0; } 42% { translate: 0 -.6em; rotate: 355deg; } 61%, to { rotate: 360deg; } }
+@keyframes pet-dig { from, 36% { translate: 0 .45em; scale: .45; } 50% { translate: -.5em -1.6em; rotate: -45deg; } 72%, to { translate: -.3em; rotate: 20deg; } }
+@keyframes pet-drum { 10%, 30%, 50%, 70%, 90% { scale: 1.15 .8; } 20%, 40%, 60%, 80% { translate: 0 -.2em; } }
+
+.kitten-prop[data-motion-name="paper"] { --act: pet-paper; left: 22%; top: 76%; }
+.kitten-prop[data-motion-name="fish"] { --act: pet-fish; left: 58%; top: 66%; }
+.kitten-prop[data-motion-name="mouse"] { --act: pet-mouse; left: 75%; top: 78%; }
+.kitten-prop[data-motion-name="crab"] { --act: pet-crab; left: 32%; top: 78%; }
+.kitten-prop[data-motion-name="ring"] { --act: pet-ring; top: 72%; }
+.kitten-prop[data-motion-name="pearl"] { --act: pet-pearl; top: 72%; left: 60%; }
+.kitten-prop[data-motion-name="fan"] { --act: pet-fan; top: 56%; left: 78%; }
+.kitten-prop[data-motion-name="tangerine"] { --act: pet-tangerine; top: 77%; left: 24%; }
+.kitten-prop[data-motion-name="kite"] { --act: pet-kite; top: 23%; left: 70%; }
+.kitten-prop[data-motion-name="umbrella"] { --act: pet-umbrella; top: 26%; left: 43%; }
+.kitten-prop[data-motion-name="crown"] { --act: pet-crown; top: 31%; left: 48%; }
+.kitten-prop[data-motion-name="mosquito"] { --act: pet-mosquito; top: 49%; left: 72%; }
+.kitten-prop[data-motion-name="alarm"] { --act: pet-alarm; top: 74%; left: 25%; }
+.kitten-prop[data-motion-name="book"] { --act: pet-book; top: 73%; }
+.kitten-prop[data-motion-name="quill"] { --act: pet-quill; top: 62%; left: 70%; }
+.kitten-prop[data-motion-name="chestnut"] { --act: pet-chestnut; top: 74%; left: 80%; }
+.kitten-prop[data-motion-name="magnet"] { --act: pet-magnet; top: 40%; left: 20%; }
+.kitten-prop[data-motion-name="sew"] { --act: pet-sew; top: 41%; left: 38%; }
+.kitten-prop[data-motion-name="lettuce"] { --act: pet-lettuce; top: 73%; left: 56%; }
+.kitten-prop[data-motion-name="balloon"] { --act: pet-balloon; top: 29%; left: 26%; }
+.kitten-prop[data-motion-name="watch-check"] { --act: pet-watch-check; top: 71%; left: 72%; }
+@keyframes pet-paper { from { translate: 2em; } 38% { rotate: -250deg; } 64% { translate: 1.7em; rotate: 130deg; } to { translate: -.35em; rotate: -360deg; } }
+@keyframes pet-fish { from { translate: -1.6em .4em; } 28% { translate: -.8em -1.4em; rotate: 70deg; } 56% { translate: .9em; rotate: 160deg; } 77% { translate: .3em -.8em; rotate: 290deg; } to { rotate: 360deg; } }
+@keyframes pet-mouse { 0%, 62% { translate: .4em; } 22%, 79% { translate: -1.6em; rotate: -50deg; } 38% { translate: -1em; } to { translate: -.85em; scale: .6; } }
+@keyframes pet-crab { from { translate: -.6em; } 18%, 53% { translate: .5em; rotate: 14deg; } 33%, 68% { translate: .1em; rotate: -14deg; } to { translate: 2em; } }
+@keyframes pet-ring { from { translate: 0 -1.6em; scale: .6; } 37% { scale: 1.8; } 55%, 85% { translate: 0 -.3em; scale: 1.45; } to { scale: 1.6; } }
+@keyframes pet-pearl { 0%, 32% { scale: .35; rotate: 25deg; } 53% { translate: 0 -1em; scale: 1.45; } 73% { translate: 0; } 86% { translate: 0 -.35em; } }
+@keyframes pet-fan { 0%, 100% { scale: .25; } 20%, 45%, 70% { rotate: -42deg; scale: 1.25; } 32%, 57%, 82% { rotate: 25deg; scale: .8; } }
+@keyframes pet-tangerine { from { translate: 2em; rotate: 270deg; } 33% { translate: .2em; } 54% { translate: .1em -.65em; rotate: -60deg; } 74% { translate: 0; } to { translate: .6em; rotate: 45deg; } }
+@keyframes pet-kite { from { translate: -.7em 1em; scale: .3; } 34% { translate: .4em -.3em; } 61% { translate: -1.5em; rotate: -28deg; } to { translate: .3em -.4em; rotate: 12deg; } }
+@keyframes pet-umbrella { from { scale: .15; translate: 0 1em; } 28% { scale: 1.65; } 55% { scale: 1.4; rotate: -14deg; } to { scale: 1.5; rotate: 12deg; } }
+@keyframes pet-crown { from { translate: 0 -1em; opacity: 0; } 34%, 62% { translate: 0; } 45% { translate: 0 -.42em; } 80%, to { rotate: -16deg; } }
+@keyframes pet-mosquito { from { translate: .4em; } 24% { translate: -1em -1em; } 45% { translate: -1.8em; } 68% { translate: .3em -.6em; } 85%, to { translate: -.6em .2em; scale: 0; } }
+@keyframes pet-alarm { 12%, 28%, 44%, 60% { rotate: 22deg; translate: 0 -.32em; } 20%, 36%, 52%, 68% { rotate: -22deg; } to { rotate: -95deg; } }
+@keyframes pet-book { from { scale: .25; } 30%, 64% { scale: 1.4; translate: 0 -.2em; } 84% { rotate: 15deg; } to { rotate: -10deg; translate: 0 .25em; } }
+@keyframes pet-quill { from { translate: -1em; } 22%, 51%, 79% { translate: -.5em -.3em; rotate: 15deg; } 34%, 65% { translate: -.25em .2em; rotate: -18deg; } to { translate: .3em; } }
+@keyframes pet-chestnut { from { translate: -.3em -1.5em; } 28%, 62% { translate: 0; } 43% { translate: 0 -.7em; } 77% { translate: 0 -.3em; } to { rotate: 32deg; } }
+@keyframes pet-magnet { 0%, 55%, 100% { translate: -.25em; rotate: 15deg; } 28%, 73% { translate: .5em; rotate: 65deg; } }
+@keyframes pet-sew { from { translate: -.6em .6em; } 20% { translate: -.4em -.4em; } 40% { translate: 0 .15em; rotate: 90deg; } 60% { translate: .4em -.35em; } to { translate: .8em .5em; rotate: 300deg; } }
+@keyframes pet-lettuce { from { scale: 2; } 23%, 40% { scale: 1.5; rotate: 20deg; } 55%, 69% { scale: 1; rotate: -20deg; } 85% { scale: .6; } to { scale: 0; } }
+@keyframes pet-balloon { from { scale: .15; translate: 0 1.2em; } 45% { scale: 1.25; } 70% { translate: .3em -.45em; } to { translate: -.3em -1em; opacity: 0; } }
+@keyframes pet-watch-check { from, to { scale: .4; } 30%, 74% { translate: -.4em -.4em; rotate: -25deg; scale: 1.2; } 48% { rotate: 10deg; } }

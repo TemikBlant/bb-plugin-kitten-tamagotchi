@@ -1,3 +1,4 @@
+import { antics } from "./antics.ts";
 import type { Species } from "./game.ts";
 import { composerShelfSelector, layoutChanged, visibleLanes, type Lane } from "./surfaces.ts";
 export { laneFromBounds, type Lane, type Bounds } from "./surfaces.ts";
@@ -13,7 +14,7 @@ type Crossing = Landing & { fromX: number; fromY: number; elapsed: number };
 type Motion = "crouch" | "leap" | "land" | "dive" | "submerged" | "emerge";
 
 export function nextLanding(lanes: Lane[], source: Lane, x: number, previous?: Lane, kind: Species = "cat"): Landing | undefined {
-  const reach = kind === "otter" ? 340 : kind === "frog" ? 235 : 170;
+  const reach = kind === "otter" || kind === "owl" ? 340 : kind === "frog" || kind === "rabbit" ? 235 : 170;
   let best: Landing | undefined;
   let bestScore = Infinity;
   for (const lane of lanes) {
@@ -37,6 +38,10 @@ export function nextLanding(lanes: Lane[], source: Lane, x: number, previous?: L
   }
 }
 
+function flightDuration(kind: Species, distance: number) {
+  return kind === "owl" ? Math.min(1400, 520 + distance) : Math.min(1000, 300 + distance * 0.65);
+}
+
 export function crossingPose(kind: Species, move: Crossing): { x: number; y: number; motion?: Motion } {
   const elapsed = move.elapsed;
   const from = { x: move.fromX, y: move.fromY };
@@ -51,14 +56,16 @@ export function crossingPose(kind: Species, move: Crossing): { x: number; y: num
 
   if (elapsed < 140) return { ...from, motion: "crouch" };
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
-  const flight = Math.min(1000, 300 + distance * 0.65);
+  const flight = flightDuration(kind, distance);
   const progress = (elapsed - 140) / flight;
   if (progress < 1) {
     const headroom = Math.min(from.y, to.y) - (move.lane.ceiling ?? 0);
-    const lift = Math.max(0, Math.min(headroom, kind === "frog" ? 78 : 52, 18 + distance * (kind === "frog" ? 0.23 : 0.14)));
+    const high = kind === "rabbit" || kind === "frog";
+    const lift = Math.max(0, Math.min(headroom, high ? 78 : 52, 18 + distance * (high ? 0.23 : 0.14)));
+    const arc = kind === "owl" ? Math.sin(Math.PI * progress) ** .75 : 4 * progress * (1 - progress);
     return {
       x: from.x + (to.x - from.x) * progress,
-      y: from.y + (to.y - from.y) * progress - lift * 4 * progress * (1 - progress),
+      y: from.y + (to.y - from.y) * progress - lift * arc,
       motion: "leap",
     };
   }
@@ -138,15 +145,35 @@ export function cursorGesture(trail: PointerTrail | undefined, point: PointerSam
   return { trail: updated };
 }
 
-export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Species, sleeping = false): () => void {
+// Все питомцы в одном кадре видят одну раскладку BB.
+let measured: { time: number; reduced: boolean; lanes: Lane[]; elements: Set<Element> } | undefined;
+
+function measure(time: number, reduced: boolean) {
+  if (!measured || measured.time !== time || measured.reduced !== reduced) {
+    const elements = new Set<Element>();
+    measured = { time, reduced, lanes: visibleLanes(reduced, elements), elements };
+  }
+  return measured;
+}
+
+export function partyLanes(lanes: Lane[], index: number, count: number) {
+  if (count === 1) return lanes.slice();
+  let shelf = 0;
+  return lanes.filter(lane => {
+    if (lane.finding || lane.block?.matches(composerShelfSelector)) return index === 0;
+    return shelf++ % count === index;
+  });
+}
+
+export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Species, showAntic: (slot: number) => void, sleeping = false, index = 0, count = 1): () => void {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let lanes: Lane[] = [];
   let lane: Lane | undefined;
   let previous: Lane | undefined;
   // При смене внешности или явном сне новый спрайт остаётся на прежней полке.
-  let x = parseFloat(wrapper.style.getPropertyValue("--kitten-x")) + 38 || innerWidth / 2;
+  let x = parseFloat(wrapper.style.getPropertyValue("--kitten-x")) + 38 || innerWidth * (index + 1) / (count + 1);
   let y = parseFloat(wrapper.style.getPropertyValue("--kitten-y")) + 43 || innerHeight * 0.6;
-  let direction = 1;
+  let direction = index % 2 ? -1 : 1;
   let crossing: Crossing | undefined;
   let nextTrickAt = 0;
   let frame = 0;
@@ -167,6 +194,8 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Specie
   let rest: RestPose | undefined;
   let restTimer: number | undefined;
   let restIndex = 0;
+  let showNext = true;
+  let trick = index % antics[kind].length;
   let nextRestAt = 0;
   let nextHelloAt = 0;
   let cueTimer: number | undefined;
@@ -175,9 +204,13 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Specie
   let goingToNap = false;
   let corner: Lane | undefined;
 
+  function columns() {
+    return Math.max(1, Math.floor((innerWidth - 16) / 82));
+  }
+
   function napCorner(): Lane {
-    const edge = innerWidth - 57;
-    return { left: edge, right: edge, y: Math.max(44, innerHeight - 80),
+    const edge = innerWidth - 57 - (index % columns()) * 82;
+    return { left: edge, right: edge, y: Math.max(44, innerHeight - 80 - Math.floor(index / columns()) * 72),
       block: wrapper, pane: wrapper, ceiling: 44, surface: "window" };
   }
 
@@ -186,6 +219,7 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Specie
     restTimer = undefined;
     rest = undefined;
     delete wrapper.dataset.rest;
+    delete wrapper.dataset.antic;
   }
 
   function beginRest(pose: RestPose, duration: number) {
@@ -230,6 +264,7 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Specie
     } else {
       pointerTrail = undefined;
     }
+    if (wrapper.dataset.antic && now >= nextHelloAt && Math.abs(dx) <= 46 && Math.abs(dy + 19) <= 25) endRest();
     if (rest || now < nextHelloAt || Math.abs(dx) > 46 || Math.abs(dy + 19) > 25 ||
         wrapper.dataset.motion === "submerged") return;
     nextHelloAt = now + 3500;
@@ -251,9 +286,20 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Specie
     refresh();
   }
 
-  function reposition() {
-    const elements = new Set<Element>();
-    const next = sleeping && reduced.matches ? [] : visibleLanes(reduced.matches, elements);
+  function reposition(time: number) {
+    wrapper.style.setProperty("--kitten-right", `${16 + (index % columns()) * 82}px`);
+    wrapper.style.setProperty("--kitten-bottom", `${80 + Math.floor(index / columns()) * 72}px`);
+    const { lanes: available, elements } = measure(time, reduced.matches);
+    const next = partyLanes(available, index, count);
+    if (count > 1 && available.length && !reduced.matches && (!next.length || next[0].surface === "window")) {
+      const row = Math.floor(index / columns());
+      const slots = Math.min(columns(), count - row * columns());
+      const width = innerWidth / slots;
+      const left = 38 + (index % columns()) * width;
+      next.length = 0;
+      next.push({ left, right: Math.max(left, left + width - 76), y: Math.max(44, innerHeight - 8 - row * 72),
+        block: document.documentElement, pane: document.documentElement, ceiling: 44, surface: "window" });
+    }
     if (corner) {
       corner = next.length && !reduced.matches ? napCorner() : undefined;
       if (corner) next.push(corner);
@@ -318,7 +364,7 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Specie
     lastFrame = time;
     if (dirty && time >= measureAt) {
       dirty = false;
-      reposition();
+      reposition(time);
       measureAt = time + 80;
     }
     if (reduced.matches) {
@@ -336,19 +382,28 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Specie
     if (sleeping) wrapper.dataset.rest = "doze";
     let motion: Motion | undefined;
     if (lane) {
-      if (!nextRestAt) nextRestAt = time + 5500;
+      if (!nextRestAt) nextRestAt = time + 5500 + index * 1150;
       if (!sleeping && !crossing && !destination && !panelTarget && !callTarget && !goingToNap && !rest) {
         if (time >= nextRestAt) {
-          const planned = rests[restIndex++ % rests.length];
-          if (kind === "otter" && restIndex % (rests.length * 2) === 0 && lane.block !== wrapper) {
-            corner = napCorner();
-            goingToNap = true;
-            nextRestAt = time + 7000;
+          if (showNext) {
+            showAntic(trick);
+            wrapper.dataset.antic = antics[kind][trick].motion;
+            trick = (trick + 1) % antics[kind].length;
+            beginRest("sit", 2900);
+            nextRestAt = time + 9900;
           } else {
-            const roomToHang = lane.surface !== "window" && lane.y + 48 <= (lane.floor ?? innerHeight);
-            beginRest(planned.pose === "hang" && !roomToHang ? "sit" : planned.pose, planned.duration);
-            nextRestAt = time + planned.duration + 7000;
+            const planned = rests[restIndex++ % rests.length];
+            if (kind === "otter" && restIndex % (rests.length * 2) === 0 && lane.block !== wrapper) {
+              corner = napCorner();
+              goingToNap = true;
+              nextRestAt = time + 7000;
+            } else {
+              const roomToHang = lane.surface !== "window" && lane.y + 48 <= (lane.floor ?? innerHeight);
+              beginRest(planned.pose === "hang" && !roomToHang ? "sit" : planned.pose, planned.duration);
+              nextRestAt = time + planned.duration + 7000;
+            }
           }
+          showNext = !showNext;
         } else if (time >= nextPanelAt) {
           panelTarget = nextPanel(lanes, lane, x, visits);
           nextPanelAt = time + 4200;
@@ -414,6 +469,10 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Specie
             : time >= nextTrickAt ? nextLanding(lanes, lane, x, previous, kind) : undefined;
           if (target) {
             crossing = { ...target, fromX: x, fromY: y, elapsed: 0 };
+            if (kind === "hedgehog") {
+              const duration = flightDuration(kind, Math.hypot(target.x - x, target.lane.y - y));
+              wrapper.style.setProperty("--kitten-roll-time", `${duration}ms`);
+            }
             motion = crossingPose(kind, crossing).motion;
             if (Math.abs(target.x - x) > 2) direction = Math.sign(target.x - x);
           } else {
@@ -439,6 +498,7 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Specie
     if (!document.hidden && !frame) frame = requestAnimationFrame(tick);
   }
   function stopMotion() {
+    measured = undefined;
     cancelAnimationFrame(frame);
     frame = 0;
     lane = undefined;
@@ -478,7 +538,7 @@ export function walk(wrapper: HTMLDivElement, trace: SVGSVGElement, kind: Specie
   changes.observe(document.body, { childList: true, subtree: true, characterData: true,
     attributes: true, attributeFilter: ["class", "style", "hidden", "inert", "aria-hidden", "aria-expanded", "aria-modal", "role", "data-state",
       "data-panel-size", "data-collapsed", "data-sidebar-thread-id", "data-timeline-row-id", "data-kitten-finding", "open"] });
-  window.addEventListener(callPetEvent, callPet);
+  if (!index) window.addEventListener(callPetEvent, callPet);
   window.addEventListener("pointermove", pointerMoved, { capture: true, passive: true });
   window.addEventListener("scroll", refresh, { capture: true, passive: true });
   window.addEventListener("resize", refresh, { passive: true });

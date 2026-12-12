@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, initialKitten, settle, treasures, treasureIds } from "./game.ts";
+import { antics } from "./antics.ts";
+import { act, coats, speciesOf, initialKitten, settle, treasures, treasureIds } from "./game.ts";
 import { rpcContract } from "./server.ts";
 
 const hour = 3_600_000;
@@ -108,14 +110,40 @@ test("finishing the windowsill game counts as play and gives the right reply for
   assert.throws(() => act({ ...cat, energy: 14 }, action, 0), /устал/);
 });
 
-test("the red panda and frog use the same save and have an individual windowsill game", () => {
+test("forest pets use the same save and have an individual windowsill game", () => {
   const cat = { ...initialKitten(0), name: "Плющ", collection: ["keycap"] };
-  for (const [coat, expected] of [["red-panda", /листика/], ["frog", /мошки/]]) {
+  for (const [coat, expected] of [["red-panda", /листика/], ["frog", /мошки/], ["owl", /звезды/], ["hedgehog", /яблока/], ["rabbit", /морковки/]]) {
     const change = rpcContract.care.input.parse({ kind: "change-coat", coat });
     const newPet = rpcContract.get.output.parse(act(cat, change, 0));
     assert.deepEqual({ ...newPet, reaction: "" }, { ...cat, coat });
     const played = act(newPet, { kind: "finish-window-game" }, 0);
     assert.match(played.reaction, expected);
     assert.equal(played.energy, newPet.energy - 15);
+  }
+});
+
+test("a hidden snack is a small treat even when tired, but never during sleep", () => {
+  const pet = { ...initialKitten(0), energy: 0, mood: 98 };
+  const action = rpcContract.care.input.parse({ kind: "find-snack" });
+  const result = act(pet, action, 0);
+  assert.deepEqual([result.fullness, result.mood, result.energy], [90, 100, 0]);
+  assert.throws(() => act({ ...pet, sleeping: true }, action, 0), /спит/);
+});
+
+test("every species gets six animated tricks and distinct replies", () => {
+  const styles = readFileSync(new URL("./walker.css", import.meta.url), "utf8");
+  const motions = new Set();
+  const lines = new Set();
+  for (const kind of new Set(coats.map(speciesOf))) {
+    assert.equal(antics[kind].length, 6, kind);
+    for (const { prop, motion, line } of antics[kind]) {
+      assert.ok(prop.trim() && line.trim(), kind);
+      assert.ok(!motions.has(motion), motion);
+      assert.ok(!lines.has(line), line);
+      motions.add(motion);
+      lines.add(line);
+      assert.ok(styles.includes(`[data-motion-name="${motion}"] { --act: pet-${motion};`), motion);
+      assert.ok(styles.includes(`@keyframes pet-${motion} {`), motion);
+    }
   }
 });
